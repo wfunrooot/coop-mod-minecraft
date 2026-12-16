@@ -22,6 +22,7 @@ public final class MapChecks {
         checkTiles();
         checkPings();
         checkPersonalization();
+        checkGroups();
         System.out.println("CoopKit map checks passed");
     }
 
@@ -37,6 +38,24 @@ public final class MapChecks {
         require(MapWaypointStyle.parse("broken", defaults).equals(defaults), "Malformed appearance uses defaults");
         require(WaypointFavorites.parse("2,1,2, -1,0, ,bad, 3").equals(java.util.Set.of(1, 2, 3)),
                 "Favorites store only distinct, valid IDs");
+    }
+
+    private static void checkGroups() {
+        var ids = new java.util.HashSet<>(java.util.Set.of(2, 7));
+        var home = new WaypointGroups.Group(UUID.randomUUID(), "Дома друзей • 🏠", 0x125ACC, ids);
+        ids.clear();
+        var farms = new WaypointGroups.Group(UUID.randomUUID(), "Фермы", 0, java.util.Set.of(7));
+        var list = java.util.List.of(home, farms);
+        String encoded = WaypointGroups.encode(list);
+        require(WaypointGroups.decode(encoded).equals(list), "Groups keep names, colors, order and overlapping membership");
+        require(home.ids().size() == 2, "Group retains a snapshot of its membership");
+        require(WaypointGroups.decode("[{}, 17, " + encoded.substring(1)).equals(list), "Malformed group entries are skipped");
+        require(WaypointGroups.decode("{broken").isEmpty(), "Malformed scope recovers as empty");
+        require(WaypointGroups.parseColor("#00aBff") == 0x00ABFF && WaypointGroups.parseColor("000000") == 0,
+                "HEX colors parse, including black");
+        require(WaypointGroups.parseColor("#xxyyzz") == -1 && WaypointGroups.parseColor("abc") == -1,
+                "Invalid HEX colors rejected");
+        require(WaypointGroups.colorText(0x0000C5).equals("#0000C5"), "HEX formatting keeps leading zeroes");
     }
 
     private static void checkProjection() {

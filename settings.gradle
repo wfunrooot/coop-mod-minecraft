@@ -4,7 +4,11 @@ pluginManagement {
             name = 'Fabric'
             url = 'https://maven.fabricmc.net/'
         }
-        mavenCentral()
+        // Maven Central's alternate official endpoint avoids transient rate limits on CI.
+        maven {
+            name = 'Maven Central CDN'
+            url = 'https://repo1.maven.org/maven2/'
+        }
         gradlePluginPortal()
     }
 }

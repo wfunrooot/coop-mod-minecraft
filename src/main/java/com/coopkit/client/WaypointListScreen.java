@@ -15,11 +15,12 @@ import net.minecraft.world.entity.player.Player;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 
 public class WaypointListScreen extends Screen {
     private static final int MAX_PER_PAGE = 7;
     private static final int ROW = 24;
-    private static final int TOP = 59;
+    private static final int TOP = 81;
 
     private int page = 0;
     private int perPage = MAX_PER_PAGE;
@@ -32,9 +33,16 @@ public class WaypointListScreen extends Screen {
     private EditBox search;
     private String query = "";
     private Visibility visibility = Visibility.ALL;
+    private Tab tab = Tab.FAVORITES;
+    private final Screen groupParent;
+    private final UUID groupId;
+    private WaypointGroups.Group shownGroup;
+    private boolean groupError;
+
+    private enum Tab { FAVORITES, ALL }
 
     private enum Visibility {
-        ALL("all"), PUBLIC("public"), NONPUBLIC("nonpublic"), FAVORITES("favorites");
+        ALL("all"), PUBLIC("public"), NONPUBLIC("nonpublic");
 
         final String key;
 
@@ -46,27 +54,51 @@ public class WaypointListScreen extends Screen {
             return switch (this) {
                 case ALL -> PUBLIC;
                 case PUBLIC -> NONPUBLIC;
-                case NONPUBLIC -> FAVORITES;
-                case FAVORITES -> ALL;
+                case NONPUBLIC -> ALL;
             };
         }
 
-        boolean includes(Waypoint w, Set<Integer> favorites) {
+        boolean includes(Waypoint w) {
             return switch (this) {
                 case ALL -> true;
                 case PUBLIC -> w.publicMarker();
                 case NONPUBLIC -> !w.publicMarker();
-                case FAVORITES -> favorites.contains(w.id());
             };
         }
     }
 
     private boolean filtered() {
-        return visibility != Visibility.ALL || !query.isBlank();
+        return groupId != null || tab != Tab.ALL || visibility != Visibility.ALL || !query.isBlank();
     }
 
-    public WaypointListScreen() {
+    public WaypointListScreen() { this(null, null); }
+
+    WaypointListScreen(Screen groupParent, UUID groupId) {
         super(Component.translatable("coopkit.screen.waypoints"));
+        this.groupParent = groupParent;
+        this.groupId = groupId;
+    }
+
+    private void select(Tab next) {
+        if (next == tab) return;
+        tab = next;
+        visibility = Visibility.ALL;
+        page = 0;
+        dragId = -1;
+        dragged = false;
+        query = "";
+        search.setValue("");
+        rebuild();
+    }
+
+    private void openEditor(WaypointGroups.Group group) {
+        if (minecraft != null && group != null)
+            minecraft.gui.setScreen(new WaypointGroupEditor(this, group));
+    }
+
+    @Override public void onClose() {
+        if (groupParent != null && minecraft != null) minecraft.gui.setScreen(groupParent);
+        else super.onClose();
     }
 
     private int left() {
@@ -75,7 +107,7 @@ public class WaypointListScreen extends Screen {
 
     @Override
     protected void init() {
-        search = new EditBox(this.font, left(), 37, 202, 20, Component.translatable("coopkit.list.search"));
+        search = new EditBox(this.font, left(), 59, groupId != null || tab == Tab.ALL ? 202 : 320, 20, Component.translatable("coopkit.list.search"));
         search.setMaxLength(64);
         search.setHint(Component.translatable("coopkit.list.search"));
         search.setValue(query);
@@ -96,8 +128,11 @@ public class WaypointListScreen extends Screen {
         ordered = WaypointOrder.sort(seen);
         String needle = query.strip().toLowerCase(Locale.ROOT);
         var favorites = WaypointFavorites.current();
+        var group = shownGroup = groupId == null ? null : WaypointGroups.get(groupId);
+        Set<Integer> members = group == null ? Set.of() : group.ids();
         List<Waypoint> all = !filtered() ? ordered : ordered.stream()
-                .filter(w -> visibility.includes(w, favorites))
+                .filter(w -> groupId != null ? members.contains(w.id())
+                        : tab == Tab.FAVORITES ? favorites.contains(w.id()) : visibility.includes(w))
                 .filter(w -> needle.isEmpty() || w.name().toLowerCase(Locale.ROOT).contains(needle)
                         || w.owner().toLowerCase(Locale.ROOT).contains(needle))
                 .toList();
@@ -107,13 +142,30 @@ public class WaypointListScreen extends Screen {
         shown = all.subList(from, Math.min(all.size(), from + perPage));
 
         int left = left();
+        search.setWidth(groupId != null || tab == Tab.ALL ? 202 : 320);
         addRenderableWidget(search);
-        addRenderableWidget(Button.builder(Component.translatable(visibility.key), b -> {
-            visibility = visibility.next();
-            page = 0;
-            dragId = -1;
-            rebuild();
-        }).bounds(left + 206, 37, 114, 20).build());
+        if (groupId == null) {
+            addRenderableWidget(Button.builder(Component.translatable("coopkit.list.tab.favorites"), b -> select(Tab.FAVORITES))
+                    .bounds(left, 36, 104, 20).build()).active = tab != Tab.FAVORITES;
+            addRenderableWidget(Button.builder(Component.translatable("coopkit.list.tab.all"), b -> select(Tab.ALL))
+                    .bounds(left + 108, 36, 104, 20).build()).active = tab != Tab.ALL;
+            addRenderableWidget(Button.builder(Component.translatable("coopkit.list.tab.groups"), b -> {
+                if (minecraft != null) minecraft.gui.setScreen(new WaypointGroupScreen(this));
+            }).bounds(left + 216, 36, 104, 20).build());
+            if (tab == Tab.ALL) {
+                addRenderableWidget(Button.builder(Component.translatable(visibility.key), b -> {
+                    visibility = visibility.next();
+                    page = 0;
+                    dragId = -1;
+                    rebuild();
+                }).bounds(left + 206, 59, 114, 20).build());
+            }
+        } else {
+            addRenderableWidget(Button.builder(Component.translatable("coopkit.groups.back"), b -> onClose())
+                    .bounds(left, 36, 104, 20).build());
+            addRenderableWidget(Button.builder(Component.translatable("coopkit.groups.edit"), b -> openEditor(group))
+                    .bounds(left + 206, 59, 114, 20).build()).active = group != null;
+        }
 
         for (int i = 0; i < shown.size(); i++) {
             Waypoint w = shown.get(i);
@@ -151,7 +203,16 @@ public class WaypointListScreen extends Screen {
                 share.setTooltip(Tooltip.create(Component.translatable("coopkit.share")));
             }
             Button del = addRenderableWidget(Button.builder(Component.literal("✕"), b -> {
-                if (!owner) {
+                if (groupId != null) {
+                    var current = WaypointGroups.get(groupId);
+                    if (current != null) {
+                        var ids = new java.util.HashSet<>(current.ids());
+                        ids.remove(w.id());
+                        groupError = !WaypointGroups.save(new WaypointGroups.Group(
+                                current.id(), current.name(), current.color(), ids));
+                        rebuild();
+                    }
+                } else if (!owner) {
                     ClientNet.removeWaypoint(w.id());
                 } else if (this.minecraft != null) {
                     this.minecraft.gui.setScreen(new ConfirmScreen(confirmed -> {
@@ -173,7 +234,7 @@ public class WaypointListScreen extends Screen {
                     });
                 }
             }).bounds(left + 296, y, 24, 20).build());
-            del.setTooltip(Tooltip.create(Component.translatable(owner ? "coopkit.delete.everyone" : "coopkit.delete.mine")));
+            del.setTooltip(Tooltip.create(Component.translatable(groupId != null ? "coopkit.groups.remove_member" : owner ? "coopkit.delete.everyone" : "coopkit.delete.mine")));
         }
 
         int by = TOP + perPage * ROW + 6;
@@ -198,13 +259,14 @@ public class WaypointListScreen extends Screen {
             b.setMessage(hudLabel());
         }).bounds(left + 116, by, 88, 20).build());
 
-        boolean anyVisible = ordered.stream().anyMatch(w -> !HiddenWaypoints.isHidden(w.id()));
+        var bulk = groupId != null || tab == Tab.FAVORITES ? all : ordered;
+        boolean anyVisible = bulk.stream().anyMatch(w -> !HiddenWaypoints.isHidden(w.id()));
         Button hideAll = addRenderableWidget(Button.builder(
                 Component.translatable(anyVisible ? "coopkit.hide_all" : "coopkit.show_all"), b -> {
-                    HiddenWaypoints.setAll(ordered.stream().map(Waypoint::id).toList(), anyVisible);
+                    HiddenWaypoints.setAll(bulk.stream().map(Waypoint::id).toList(), anyVisible);
                     rebuild();
                 }).bounds(left + 208, by, 88, 20).build());
-        hideAll.active = !ordered.isEmpty();
+        hideAll.active = !bulk.isEmpty();
 
         addRenderableWidget(Button.builder(Component.translatable("coopkit.screen.map"), b -> {
             if (this.minecraft != null) this.minecraft.gui.setScreen(new MapScreen());
@@ -245,12 +307,28 @@ public class WaypointListScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor g) {
         UiTheme.frame(g, left() - 8, 8, left() + 328, TOP + perPage * ROW + 58);
-        g.centeredText(this.font, this.title, this.width / 2, 14, 0xFFFFFFFF);
-        g.centeredText(this.font, Component.translatable(filtered()
-                ? "coopkit.list.order_filtered" : "coopkit.order.hint"), this.width / 2, 25, 0xFFAAAAAA);
-        if (shown.isEmpty()) {
+        var group = shownGroup;
+        if (group == null) {
+            g.centeredText(this.font, this.title, this.width / 2, 14, 0xFFFFFFFF);
+        } else {
+            String name = font.plainSubstrByWidth(group.name(), 286);
+            int x = (width - font.width(name)) / 2;
+            g.fill(x - 15, 13, x - 5, 23, 0xFFFFFFFF);
+            g.fill(x - 14, 14, x - 6, 22, 0xFF000000 | group.color());
+            g.text(font, name, x, 14, UiTheme.TEXT, true);
+        }
+        if (groupError) {
+            g.centeredText(font, Component.translatable("coopkit.groups.save_error"), width / 2, 25, 0xFFFF7777);
+        } else if (tab == Tab.ALL && groupId == null) {
             g.centeredText(this.font, Component.translatable(filtered()
-                    ? "coopkit.list.no_matches" : "coopkit.empty"), this.width / 2, TOP + 10, 0xFFAAAAAA);
+                    ? "coopkit.list.order_filtered" : "coopkit.order.hint"), this.width / 2, 25, 0xFFAAAAAA);
+        }
+        if (shown.isEmpty()) {
+            String hint = !query.isBlank() ? "coopkit.list.no_matches"
+                    : groupId != null ? "coopkit.groups.empty_members"
+                    : tab == Tab.FAVORITES ? "coopkit.list.empty_favorites"
+                    : visibility != Visibility.ALL ? "coopkit.list.no_matches" : "coopkit.empty";
+            g.centeredText(this.font, Component.translatable(hint), this.width / 2, TOP + 8, 0xFFAAAAAA);
         }
 
         Player player = this.minecraft != null ? this.minecraft.player : null;
