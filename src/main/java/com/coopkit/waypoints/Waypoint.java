@@ -3,7 +3,7 @@ package com.coopkit.waypoints;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -17,7 +17,7 @@ import java.util.UUID;
 /**
  * size — размер в процентах (50..200), opacity — непрозрачность в процентах (10..100).
  */
-public record Waypoint(int id, String name, ResourceLocation dim, BlockPos pos, int color, String owner,
+public record Waypoint(int id, String name, Identifier dim, BlockPos pos, int color, String owner,
                        int size, int opacity, UUID ownerId, boolean publicMarker, Set<UUID> shared, Set<UUID> removed) {
 
     public boolean ownedBy(UUID playerId, String playerName) {
@@ -51,7 +51,7 @@ public record Waypoint(int id, String name, ResourceLocation dim, BlockPos pos, 
     private static Set<UUID> fromList(ListTag list) {
         Set<UUID> ids = new HashSet<>();
         for (int i = 0; i < list.size(); i++) {
-            try { ids.add(UUID.fromString(list.getString(i))); }
+            try { ids.add(UUID.fromString(list.getStringOr(i, ""))); }
             catch (IllegalArgumentException ignored) {}
         }
         return ids;
@@ -61,11 +61,11 @@ public record Waypoint(int id, String name, ResourceLocation dim, BlockPos pos, 
     public static final int MIN_OPACITY = 10, MAX_OPACITY = 100;
 
     public static int clampSize(int v) {
-        return Mth.clamp(v, MIN_SIZE, MAX_SIZE);
+        return Math.clamp(v, MIN_SIZE, MAX_SIZE);
     }
 
     public static int clampOpacity(int v) {
-        return Mth.clamp(v, MIN_OPACITY, MAX_OPACITY);
+        return Math.clamp(v, MIN_OPACITY, MAX_OPACITY);
     }
 
     /** Альфа-канал 0..255 из процента непрозрачности. */
@@ -76,7 +76,7 @@ public record Waypoint(int id, String name, ResourceLocation dim, BlockPos pos, 
     public void write(FriendlyByteBuf buf, Collection<UUID> online) {
         buf.writeVarInt(id);
         buf.writeUtf(name, 64);
-        buf.writeResourceLocation(dim);
+        buf.writeIdentifier(dim);
         buf.writeBlockPos(pos);
         buf.writeInt(color);
         buf.writeUtf(owner, 64);
@@ -92,7 +92,7 @@ public record Waypoint(int id, String name, ResourceLocation dim, BlockPos pos, 
     public static Waypoint read(FriendlyByteBuf buf) {
         int id = buf.readVarInt();
         String name = buf.readUtf(64);
-        ResourceLocation dim = buf.readResourceLocation();
+        Identifier dim = buf.readIdentifier();
         BlockPos pos = buf.readBlockPos();
         int color = buf.readInt();
         String owner = buf.readUtf(64);
@@ -116,7 +116,7 @@ public record Waypoint(int id, String name, ResourceLocation dim, BlockPos pos, 
         t.putString("owner", owner);
         t.putInt("size", size);
         t.putInt("opacity", opacity);
-        if (ownerId != null) t.putUUID("ownerId", ownerId);
+        if (ownerId != null) t.store("ownerId", net.minecraft.core.UUIDUtil.CODEC, ownerId);
         t.putBoolean("public", publicMarker);
         t.put("shared", toList(shared));
         t.put("removed", toList(removed));
@@ -124,22 +124,22 @@ public record Waypoint(int id, String name, ResourceLocation dim, BlockPos pos, 
     }
 
     public static Waypoint fromTag(CompoundTag t) {
-        ResourceLocation dim = ResourceLocation.tryParse(t.getString("dim"));
-        if (dim == null) dim = new ResourceLocation("minecraft", "overworld");
-        int size = t.contains("size") ? clampSize(t.getInt("size")) : 100;
-        int opacity = t.contains("opacity") ? clampOpacity(t.getInt("opacity")) : 100;
+        Identifier dim = Identifier.tryParse(t.getStringOr("dim", ""));
+        if (dim == null) dim = Identifier.fromNamespaceAndPath("minecraft", "overworld");
+        int size = t.contains("size") ? clampSize(t.getIntOr("size", 0)) : 100;
+        int opacity = t.contains("opacity") ? clampOpacity(t.getIntOr("opacity", 0)) : 100;
         return new Waypoint(
-                t.getInt("id"),
-                t.getString("name"),
+                t.getIntOr("id", 0),
+                t.getStringOr("name", ""),
                 dim,
-                new BlockPos(t.getInt("x"), t.getInt("y"), t.getInt("z")),
-                t.getInt("color"),
-                t.getString("owner"),
+                new BlockPos(t.getIntOr("x", 0), t.getIntOr("y", 0), t.getIntOr("z", 0)),
+                t.getIntOr("color", 0),
+                t.getStringOr("owner", ""),
                 size,
                 opacity,
-                t.hasUUID("ownerId") ? t.getUUID("ownerId") : null,
-                !t.contains("public") || t.getBoolean("public"),
-                fromList(t.getList("shared", Tag.TAG_STRING)),
-                fromList(t.getList("removed", Tag.TAG_STRING)));
+                t.read("ownerId", net.minecraft.core.UUIDUtil.CODEC).orElse(null),
+                !t.contains("public") || t.getBooleanOr("public", false),
+                fromList(t.getListOrEmpty("shared")),
+                fromList(t.getListOrEmpty("removed")));
     }
 }

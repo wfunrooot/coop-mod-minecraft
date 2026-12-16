@@ -1,7 +1,7 @@
 package com.coopkit.client;
 
 import com.coopkit.waypoints.Waypoint;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.List;
 import java.util.Set;
@@ -19,7 +19,7 @@ public final class ClientState {
     public static volatile List<PlayerPos> positions = List.of();
     public static volatile boolean showHud = true;
 
-    public record PlayerPos(UUID id, ResourceLocation dim, double x, double y, double z) {}
+    public record PlayerPos(UUID id, Identifier dim, double x, double y, double z) {}
 
     private ClientState() {}
 

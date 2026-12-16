@@ -11,10 +11,12 @@ import java.util.UUID;
 /** Какие читы включены у каждого игрока. saves/<мир>/data/coopkit_cheats.dat */
 public class CheatData extends SavedData {
     private static final String NAME = "coopkit_cheats";
+    private static final net.minecraft.world.level.saveddata.SavedDataType<CheatData> TYPE =
+            com.coopkit.world.CoopSavedData.type("cheats", CheatData::new, CheatData::load, d -> d.save(new CompoundTag()));
     private final Map<UUID, Integer> masks = new HashMap<>();
 
     public static CheatData get(MinecraftServer server) {
-        return server.overworld().getDataStorage().computeIfAbsent(CheatData::load, CheatData::new, NAME);
+        return com.coopkit.world.CoopSavedData.get(server, TYPE, NAME, CheatData::load);
     }
 
     public int get(UUID id) {
@@ -29,16 +31,15 @@ public class CheatData extends SavedData {
 
     public static CheatData load(CompoundTag tag) {
         CheatData d = new CheatData();
-        for (String key : tag.getAllKeys()) {
+        for (String key : tag.keySet()) {
             try {
-                d.masks.put(UUID.fromString(key), tag.getInt(key));
+                d.masks.put(UUID.fromString(key), tag.getIntOr(key, 0));
             } catch (IllegalArgumentException ignored) {
             }
         }
         return d;
     }
 
-    @Override
     public CompoundTag save(CompoundTag tag) {
         masks.forEach((id, m) -> tag.putInt(id.toString(), m));
         return tag;

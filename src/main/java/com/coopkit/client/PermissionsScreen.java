@@ -1,9 +1,9 @@
 package com.coopkit.client;
 
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
+import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.CommonComponents;
@@ -43,13 +43,13 @@ public class PermissionsScreen extends Screen {
         seenTeleports = ClientState.teleportPlayers;
         seenCount = all.size();
         int pages = Math.max(1, (all.size() + PER_PAGE - 1) / PER_PAGE);
-        page = Mth.clamp(page, 0, pages - 1);
+        page = Math.clamp(page, 0, pages - 1);
         int from = page * PER_PAGE;
         shown = all.subList(from, Math.min(all.size(), from + PER_PAGE));
 
         int left = left();
         for (int i = 0; i < shown.size(); i++) {
-            UUID id = shown.get(i).getProfile().getId();
+            UUID id = shown.get(i).getProfile().id();
             boolean allowed = seenPerms.contains(id);
             addRenderableWidget(Button.builder(permissionLabel("coopkit.category.cheats", allowed),
                     b -> ClientNet.setPermission(id, !allowed, false))
@@ -88,32 +88,32 @@ public class PermissionsScreen extends Screen {
     }
 
     @Override
-    public void tick() {
+    public void update(net.minecraft.client.DeltaTracker deltaTracker) {
         if (ClientState.allowedPlayers != seenPerms || ClientState.teleportPlayers != seenTeleports || OnlinePlayers.list(true).size() != seenCount) rebuild();
         if (!ClientState.isHost) onClose();
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g);
-        g.drawCenteredString(this.font, this.title, this.width / 2, 14, 0xFFFFFF);
-        g.drawCenteredString(this.font, Component.translatable("coopkit.access.hint"), this.width / 2, 26, 0xAAAAAA);
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        UiTheme.frame(g, left() - 7, 8, left() + 307, TOP + PER_PAGE * ROW + 33);
+        g.centeredText(this.font, this.title, this.width / 2, 14, 0xFFFFFFFF);
+        g.centeredText(this.font, Component.translatable("coopkit.access.hint"), this.width / 2, 26, 0xFFAAAAAA);
         if (shown.isEmpty()) {
-            g.drawCenteredString(this.font, Component.translatable("coopkit.no_players"), this.width / 2, 70, 0xAAAAAA);
+            g.centeredText(this.font, Component.translatable("coopkit.no_players"), this.width / 2, 70, 0xFFAAAAAA);
         }
         int left = left();
         for (int i = 0; i < shown.size(); i++) {
             PlayerInfo info = shown.get(i);
             int y = TOP + i * ROW;
-            PlayerFaceRenderer.draw(g, info.getSkinLocation(), left, y + 2, 16);
-            g.drawString(this.font, this.font.plainSubstrByWidth(info.getProfile().getName(), 74), left + 22, y + 6, 0xFFFFFF);
+            PlayerFaceExtractor.extractRenderState(g, info.getSkin(), left, y + 2, 16);
+            g.text(this.font, this.font.plainSubstrByWidth(info.getProfile().name(), 74), left + 22, y + 6, 0xFFFFFFFF);
         }
-        super.render(g, mouseX, mouseY, partialTick);
+        super.extractRenderState(g);
     }
 
     @Override
     public void onClose() {
-        if (this.minecraft != null) this.minecraft.setScreen(parent);
+        if (this.minecraft != null) this.minecraft.gui.setScreen(parent);
     }
 
     @Override

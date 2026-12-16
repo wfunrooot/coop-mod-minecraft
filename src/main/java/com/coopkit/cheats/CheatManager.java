@@ -2,7 +2,7 @@ package com.coopkit.cheats;
 
 import com.coopkit.Config;
 import com.coopkit.net.Net;
-import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -43,11 +43,11 @@ public final class CheatManager {
             sync(newPlayer);
         });
 
-        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> apply(player));
+        ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> apply(player));
     }
 
     public static int mask(ServerPlayer p) {
-        MinecraftServer server = p.getServer();
+        MinecraftServer server = p.level().getServer();
         return server == null ? 0 : CheatData.get(server).get(p.getUUID()) & Cheat.validMask();
     }
 
@@ -56,35 +56,35 @@ public final class CheatManager {
     }
 
     private static void setMask(ServerPlayer p, int m) {
-        MinecraftServer server = p.getServer();
+        MinecraftServer server = p.level().getServer();
         if (server != null) CheatData.get(server).set(p.getUUID(), m);
     }
 
     /** Хост: владелец мира при «Открыть для сети», на выделенном сервере — оператор. */
     public static boolean isHost(ServerPlayer p) {
-        MinecraftServer server = p.getServer();
+        MinecraftServer server = p.level().getServer();
         if (server == null) return false;
-        if (server.isSingleplayerOwner(p.getGameProfile())) return true;
-        return server.isDedicatedServer() && p.hasPermissions(2);
+        if (server.isSingleplayerOwner(new net.minecraft.server.players.NameAndId(p.getGameProfile()))) return true;
+        return server.isDedicatedServer() && p.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER);
     }
 
     public static boolean allowed(ServerPlayer p) {
         if (!Config.cheatsEnabled) return false;
         if (isHost(p)) return true;
-        MinecraftServer server = p.getServer();
+        MinecraftServer server = p.level().getServer();
         return server != null && PermissionData.get(server).allowed.contains(p.getUUID());
     }
 
     public static boolean teleportAllowed(ServerPlayer p) {
         if (isHost(p)) return true;
-        MinecraftServer server = p.getServer();
+        MinecraftServer server = p.level().getServer();
         return server != null && PermissionData.get(server).teleportAllowed.contains(p.getUUID());
     }
 
     /** Хост выдаёт или забирает доступ к выбранной категории. */
     public static void setPermission(ServerPlayer host, java.util.UUID target, boolean allow, boolean teleport) {
         if (!isHost(host)) return;
-        MinecraftServer server = host.getServer();
+        MinecraftServer server = host.level().getServer();
         if (server == null) return;
         PermissionData data = PermissionData.get(server);
         java.util.Set<java.util.UUID> category = teleport ? data.teleportAllowed : data.allowed;
@@ -96,7 +96,7 @@ public final class CheatManager {
         if (t != null) {
             if (!allowed(t)) clearAll(t);
             else sync(t);
-            t.displayClientMessage(Component.translatable(
+            t.sendSystemMessage(Component.translatable(
                     teleport ? (allow ? "coopkit.msg.tp_granted" : "coopkit.msg.tp_revoked") : (allow ? "coopkit.msg.perm_granted" : "coopkit.msg.perm_revoked"), host.getDisplayName()), false);
         }
         broadcastPermissions(server);
@@ -110,7 +110,7 @@ public final class CheatManager {
     public static void toggle(ServerPlayer p, Cheat c) {
         boolean turningOn = !has(p, c);
         if (turningOn && !allowed(p)) {
-            p.displayClientMessage(Component.translatable("coopkit.msg.cheats_denied"), true);
+            p.sendSystemMessage(Component.translatable("coopkit.msg.cheats_denied"), true);
             sync(p);
             return;
         }
@@ -160,7 +160,7 @@ public final class CheatManager {
         if ((m & Cheat.WATER_BREATHING.bit()) != 0) effect(p, MobEffects.WATER_BREATHING, 0);
     }
 
-    private static void effect(ServerPlayer p, MobEffect effect, int amplifier) {
+    private static void effect(ServerPlayer p, net.minecraft.core.Holder<MobEffect> effect, int amplifier) {
         MobEffectInstance current = p.getEffect(effect);
         if (current == null || current.getDuration() < 300) {
             p.addEffect(new MobEffectInstance(effect, 400, amplifier, false, false, true));
@@ -179,7 +179,7 @@ public final class CheatManager {
             }
             if ((active & Cheat.NO_HUNGER.bit()) != 0) {
                 p.getFoodData().setFoodLevel(20);
-                p.getFoodData().setExhaustion(0.0F);
+                ((com.coopkit.mixin.FoodDataAccess) p.getFoodData()).coopkit$setExhaustion(0);
             }
             if (refreshEffects) apply(p);
         }

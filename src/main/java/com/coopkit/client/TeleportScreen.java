@@ -1,9 +1,9 @@
 package com.coopkit.client;
 
 import com.coopkit.waypoints.Waypoint;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
+import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.CommonComponents;
@@ -41,19 +41,19 @@ public class TeleportScreen extends Screen {
         int left = left();
         seenPlayers = OnlinePlayers.list(true);
         List<PlayerInfo> all = seenPlayers.stream().filter(info ->
-                waypoint.visibleTo(info.getProfile().getId(), info.getProfile().getName()) != sharing).toList();
+                waypoint.visibleTo(info.getProfile().id(), info.getProfile().name()) != sharing).toList();
         if (!sharing && !all.isEmpty()) {
             addRenderableWidget(Button.builder(Component.translatable("coopkit.tp.all"), b -> send(2, null))
                     .bounds(left + 56, 24, 108, 16).build());
         }
         int pages = Math.max(1, (all.size() + PER_PAGE - 1) / PER_PAGE);
-        page = Mth.clamp(page, 0, pages - 1);
+        page = Math.clamp(page, 0, pages - 1);
         int from = page * PER_PAGE;
         shown = all.subList(from, Math.min(all.size(), from + PER_PAGE));
         for (int i = 0; i < shown.size(); i++) {
             PlayerInfo info = shown.get(i);
-            addRenderableWidget(Button.builder(Component.literal(info.getProfile().getName()),
-                            b -> send(1, info.getProfile().getId()))
+            addRenderableWidget(Button.builder(Component.literal(info.getProfile().name()),
+                            b -> send(1, info.getProfile().id()))
                     .bounds(left + 22, TOP + i * ROW, 198, 20).build());
         }
 
@@ -78,7 +78,7 @@ public class TeleportScreen extends Screen {
             return;
         }
         ClientNet.teleport(waypoint.id(), mode, target);
-        if (this.minecraft != null) this.minecraft.setScreen(null);
+        if (this.minecraft != null) this.minecraft.gui.setScreen(null);
     }
 
     private void rebuild() {
@@ -87,7 +87,7 @@ public class TeleportScreen extends Screen {
     }
 
     @Override
-    public void tick() {
+    public void update(net.minecraft.client.DeltaTracker deltaTracker) {
         Waypoint current = ClientState.waypoints.stream().filter(w -> w.id() == waypoint.id()).findFirst().orElse(null);
         if (current == null || (!sharing && !ClientState.teleportAllowed)) {
             onClose();
@@ -100,22 +100,22 @@ public class TeleportScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g);
-        g.drawCenteredString(this.font, this.title, this.width / 2, 14, 0xFFFFFF);
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        UiTheme.frame(g, left() - 7, 8, left() + 227, TOP + PER_PAGE * ROW + 33);
+        g.centeredText(this.font, this.title, this.width / 2, 14, 0xFFFFFFFF);
         if (shown.isEmpty()) {
-            g.drawCenteredString(this.font, Component.translatable("coopkit.no_players"), this.width / 2, 65, 0xAAAAAA);
+            g.centeredText(this.font, Component.translatable("coopkit.no_players"), this.width / 2, 65, 0xFFAAAAAA);
         }
         int left = left();
         for (int i = 0; i < shown.size(); i++) {
-            PlayerFaceRenderer.draw(g, shown.get(i).getSkinLocation(), left, TOP + i * ROW + 2, 16);
+            PlayerFaceExtractor.extractRenderState(g, shown.get(i).getSkin(), left, TOP + i * ROW + 2, 16);
         }
-        super.render(g, mouseX, mouseY, partialTick);
+        super.extractRenderState(g);
     }
 
     @Override
     public void onClose() {
-        if (this.minecraft != null) this.minecraft.setScreen(parent);
+        if (this.minecraft != null) this.minecraft.gui.setScreen(parent);
     }
 
     @Override

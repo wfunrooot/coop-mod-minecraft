@@ -2,7 +2,7 @@ package com.coopkit.client;
 
 import com.coopkit.cheats.Cheat;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
@@ -41,14 +41,14 @@ public class CheatScreen extends Screen {
 
         int by = top + rows * (h + gap) + 10;
         weatherButton = addRenderableWidget(Button.builder(Component.translatable("coopkit.screen.weather"), b -> {
-            if (this.minecraft != null) this.minecraft.setScreen(new WeatherScreen(this));
+            if (this.minecraft != null) this.minecraft.gui.setScreen(new WeatherScreen(this));
         }).bounds(left, by, w, 20).build());
         weatherButton.active = ClientState.cheatsAllowed;
 
         accessButton = addRenderableWidget(Button.builder(Component.translatable("coopkit.access"), b -> {
-            if (this.minecraft != null) this.minecraft.setScreen(new PermissionsScreen(this));
+            if (this.minecraft != null) this.minecraft.gui.setScreen(new PermissionsScreen(this));
         }).bounds(left + w + gap, by, w, 20).build());
-        accessButton.visible = ClientState.isHost;
+        accessButton.setVisible(ClientState.isHost);
 
         addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> onClose())
                 .bounds(this.width / 2 - 75, by + 26, w, 20).build());
@@ -66,7 +66,7 @@ public class CheatScreen extends Screen {
     }
 
     @Override
-    public void tick() {
+    public void update(net.minecraft.client.DeltaTracker deltaTracker) {
         Cheat[] all = Cheat.values();
         for (int i = 0; i < cheatButtons.size(); i++) {
             Button b = cheatButtons.get(i);
@@ -74,21 +74,22 @@ public class CheatScreen extends Screen {
             b.active = ClientState.cheatsAllowed || isOn(all[i]);
         }
         if (weatherButton != null) weatherButton.active = ClientState.cheatsAllowed;
-        if (accessButton != null && accessButton.visible != ClientState.isHost) {
+        if (accessButton != null && accessButton.isVisible() != ClientState.isHost) {
             clearWidgets();
             init();
         }
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g);
-        g.drawCenteredString(this.font, this.title, this.width / 2, top - 30, 0xFFFFFF);
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        int rows = (Cheat.values().length + 1) / 2;
+        UiTheme.frame(g, this.width / 2 - 161, top - 36, this.width / 2 + 161, top + rows * 24 + 64);
+        g.centeredText(this.font, this.title, this.width / 2, top - 30, 0xFFFFFFFF);
         if (!ClientState.cheatsAllowed) {
-            g.drawCenteredString(this.font, Component.translatable("coopkit.msg.no_access"),
-                    this.width / 2, top - 16, 0xFF5555);
+            g.centeredText(this.font, Component.translatable("coopkit.msg.no_access"),
+                    this.width / 2, top - 16, 0xFFFF5555);
         }
-        super.render(g, mouseX, mouseY, partialTick);
+        super.extractRenderState(g);
     }
 
     @Override

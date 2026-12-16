@@ -1,5 +1,5 @@
 plugins {
-    id 'fabric-loom' version '1.7-SNAPSHOT'
+    id 'net.fabricmc.fabric-loom' version '1.19.7'
 }
 
 version = project.mod_version
@@ -14,15 +14,8 @@ repositories {
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings loom.officialMojangMappings()
-    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-}
-
-loom {
-    mixin {
-        defaultRefmapName = "coopkit.refmap.json"
-    }
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 }
 
 processResources {
@@ -33,11 +26,27 @@ processResources {
 }
 
 tasks.withType(JavaCompile).configureEach {
-    it.options.release = 17
+    it.options.release = 25
     it.options.encoding = 'UTF-8'
 }
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+tasks.register('checkMap', JavaExec) {
+    group = 'verification'
+    description = 'Checks the shared-map save format, packet compatibility and rotation.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.coopkit.client.MapChecks'
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('checkMap')
+}
+
+// MapChecks uses a self-contained JavaExec entry point, not a JUnit runner.
+tasks.named('test') {
+    failOnNoDiscoveredTests = false
 }

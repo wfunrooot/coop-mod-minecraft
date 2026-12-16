@@ -1,0 +1,120 @@
+package com.coopkit.client;
+
+import com.coopkit.map.SharedMapChunk;
+import com.coopkit.map.SharedMapData;
+import com.coopkit.net.PingPayloads;
+import io.netty.buffer.Unpooled;
+import io.netty.handler.codec.DecoderException;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.material.MapColor;
+
+import java.util.UUID;
+
+public final class MapChecks {
+    private static final Identifier DIMENSION = Identifier.fromNamespaceAndPath("minecraft", "overworld");
+
+    public static void main(String[] args) {
+        checkProjection();
+        checkTiles();
+        checkPings();
+        System.out.println("CoopKit map checks passed");
+    }
+
+    private static void checkProjection() {
+        for (int yaw : new int[]{0, 90, 180, -90}) {
+            double radians = Math.toRadians(yaw);
+            MapView view = new MapView(0, 0, 100, 100, -128, -256, 1, yaw, true);
+            double x = -128 - 10 * Math.sin(radians);
+            double z = -256 + 10 * Math.cos(radians);
+            require(view.screenX(x, z) == 50 && view.screenY(x, z) == 40, "Forward is up at yaw " + yaw);
+        }
+        MapView view = new MapView(0, 0, 100, 100, -128, -256, 2, 45, true);
+        double x = view.x() + view.worldDx(12, -16);
+        double z = view.z() + view.worldDz(12, -16);
+        require(view.screenX(x, z) == 62 && view.screenY(x, z) == 34, "Dragging uses the inverse rotation");
+    }
+
+    private static void checkTiles() {
+        int[] oldColors = new int[16];
+        oldColors[15] = 0xFF123456;
+        CompoundTag oldTile = new CompoundTag();
+        oldTile.putInt("x", -2);
+        oldTile.putInt("z", 3);
+        oldTile.putIntArray("colors", oldColors);
+        ListTag oldTiles = new ListTag();
+        oldTiles.add(oldTile);
+        CompoundTag dimension = new CompoundTag();
+        dimension.putString("id", DIMENSION.toString());
+        dimension.put("chunks", oldTiles);
+        ListTag dimensions = new ListTag();
+        dimensions.add(dimension);
+        CompoundTag oldSave = new CompoundTag();
+        oldSave.put("dimensions", dimensions);
+
+        SharedMapData data = SharedMapData.load(oldSave);
+        SharedMapChunk preview = data.getChunk(DIMENSION, -2, 3);
+        require(!preview.detailed() && preview.color(15, 15) == oldColors[15], "1.5.0 preview survives loading");
+        require(roundTrip(preview, true).color(15, 15) == oldColors[15], "The modern channel carries old previews");
+        preview = SharedMapData.load(data.save(new CompoundTag())).getChunk(DIMENSION, -2, 3);
+        require(!preview.detailed() && preview.color(15, 15) == oldColors[15], "The save keeps untouched old tiles");
+
+        byte[] palette = new byte[256];
+        palette[17] = MapColor.GRASS.getPackedId(MapColor.Brightness.HIGH);
+        palette[18] = MapColor.WATER.getPackedId(MapColor.Brightness.NORMAL);
+        SharedMapChunk detail = new SharedMapChunk(-2, 3, palette);
+        data.put(DIMENSION, detail);
+        require(data.chunks(DIMENSION).size() == 1, "An upgrade replaces the old tile");
+        SharedMapChunk reloaded = SharedMapData.load(data.save(new CompoundTag())).getChunk(DIMENSION, -2, 3);
+        require(reloaded.detailed() && reloaded.color(1, 1) != reloaded.color(2, 1), "Adjacent blocks retain separate colors");
+        require(reloaded.x() == -2 && reloaded.z() == 3, "Chunk coordinates survive the round trip");
+        require(roundTrip(reloaded, true).color(1, 1) == detail.color(1, 1), "The modern packet keeps detail");
+        require(roundTrip(reloaded, false).color(0, 0) == detail.color(2, 2), "The old packet receives a downsample");
+    }
+
+    private static SharedMapChunk roundTrip(SharedMapChunk tile, boolean modern) {
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            tile.write(buffer, modern);
+            SharedMapChunk received = SharedMapChunk.read(buffer, modern);
+            require(!buffer.isReadable(), "The whole map tile packet is consumed");
+            return received;
+        } finally {
+            buffer.release();
+        }
+    }
+
+    private static void checkPings() {
+        BlockPos at = new BlockPos(-512, 64, 900);
+        require(PingPayloads.inRange(at, at.offset(2048, 0, -2048)), "Ping boundary inclusive");
+        require(!PingPayloads.inRange(at, at.offset(2049, 0, 0)), "Remote pings rejected");
+        for (var kind : PingPayloads.Kind.values()) {
+            var request = new PingPayloads.Request(DIMENSION, at, kind);
+            var marker = new PingPayloads.Marker(UUID.randomUUID(), "Player", DIMENSION, at, kind);
+            var buffer = new FriendlyByteBuf(Unpooled.buffer());
+            try {
+                PingPayloads.Request.CODEC.encode(buffer, request);
+                require(request.equals(PingPayloads.Request.CODEC.decode(buffer)) && !buffer.isReadable(), "Ping request round trip");
+                buffer.clear();
+                PingPayloads.Marker.CODEC.encode(buffer, marker);
+                require(marker.equals(PingPayloads.Marker.CODEC.decode(buffer)) && !buffer.isReadable(), "Ping marker round trip");
+                buffer.clear();
+                PingPayloads.Request.CODEC.encode(buffer, request);
+                buffer.setByte(buffer.writerIndex() - 1, 2);
+                try {
+                    PingPayloads.Request.CODEC.decode(buffer);
+                    throw new AssertionError("Invalid ping kind accepted");
+                } catch (DecoderException expected) { }
+            } finally {
+                buffer.release();
+            }
+        }
+    }
+
+    private static void require(boolean passed, String message) {
+        if (!passed) throw new AssertionError(message);
+    }
+}
