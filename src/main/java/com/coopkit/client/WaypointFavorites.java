@@ -23,7 +23,7 @@ final class WaypointFavorites {
 
     private WaypointFavorites() {}
 
-    private static String scope() {
+    static String scope() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return null;
         var local = mc.getSingleplayerServer();
