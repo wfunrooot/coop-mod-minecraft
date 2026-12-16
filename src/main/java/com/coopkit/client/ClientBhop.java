@@ -27,7 +27,7 @@ public final class ClientBhop {
     public static void toggle(LocalPlayer player) {
         enabled = !enabled;
         clearMomentum();
-        player.displayClientMessage(Component.translatable(enabled ? "coopkit.bhop.on" : "coopkit.bhop.off"), true);
+        player.sendOverlayMessage(Component.translatable(enabled ? "coopkit.bhop.on" : "coopkit.bhop.off"));
     }
 
     public static void onJump(LocalPlayer player) {
@@ -66,13 +66,14 @@ public final class ClientBhop {
     }
 
     private static boolean canBoost(LocalPlayer player) {
-        boolean forward = player.input.forwardImpulse > 0;
-        boolean sideways = player.input.forwardImpulse == 0 && player.input.leftImpulse != 0;
+        var movement = player.input.getMoveVector();
+        boolean forward = movement.y > 0;
+        boolean sideways = movement.y == 0 && movement.x != 0;
         boolean running = (player.isSprinting() && forward) || (hops > 0 && (forward || sideways));
-        return enabled && Minecraft.getInstance().screen == null
+        return enabled && Minecraft.getInstance().gui.screen() == null
                 && player.isAlive() && running
                 && !player.isPassenger() && !player.isFallFlying() && !player.getAbilities().flying
-                && !player.isInWaterOrBubble() && !player.isInLava() && !player.onClimbable();
+                && !player.isInWater() && !player.isInLava() && !player.onClimbable();
     }
 
     private static double progress() {
@@ -84,8 +85,8 @@ public final class ClientBhop {
         float yaw = player.getYRot();
         Vec3 forward = Vec3.directionFromRotation(0, yaw);
         Vec3 left = Vec3.directionFromRotation(0, yaw - 90);
-        return forward.scale(player.input.forwardImpulse)
-                .add(left.scale(player.input.leftImpulse)).normalize();
+        var movement = player.input.getMoveVector();
+        return forward.scale(movement.y).add(left.scale(movement.x)).normalize();
     }
 
     private static double turnStrength(Vec3 direction) {

@@ -1,7 +1,7 @@
 package com.coopkit.client;
 
 import com.coopkit.waypoints.Waypoint;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -10,7 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 public class WaypointAddScreen extends Screen {
     static final int[] COLORS = {
@@ -77,38 +77,39 @@ public class WaypointAddScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        int keyCode = event.key();
+        if (keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER) {
             save();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g);
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        UiTheme.frame(g, this.width / 2 - 112, top - 8, this.width / 2 + 112, top + 180);
         int cx = this.width / 2;
-        g.drawCenteredString(this.font, this.title, cx, top, 0xFFFFFF);
+        g.centeredText(this.font, this.title, cx, top, 0xFFFFFFFF);
         if (this.minecraft != null && this.minecraft.player != null) {
             BlockPos p = this.minecraft.player.blockPosition();
-            g.drawCenteredString(this.font, Component.translatable("coopkit.coords", p.getX(), p.getY(), p.getZ()),
-                    cx, top + 14, 0xAAAAAA);
+            g.centeredText(this.font, Component.translatable("coopkit.coords", p.getX(), p.getY(), p.getZ()),
+                    cx, top + 14, 0xFFAAAAAA);
         }
-        super.render(g, mouseX, mouseY, partialTick);
+        super.extractRenderState(g);
 
         // предпросмотр метки справа
         int px = cx + 140, py = top + 80;
         float scale = lastSize / 100F;
         int alpha = Math.round(lastOpacity * 2.55F);
         String name = nameBox.getValue().isBlank() ? "◆" : "◆ " + nameBox.getValue();
-        g.pose().pushPose();
-        g.pose().translate(px, py, 0);
-        g.pose().scale(scale, scale, 1F);
+        g.pose().pushMatrix();
+        g.pose().translate(px, py);
+        g.pose().scale(scale, scale);
         int w = this.font.width(name);
         g.fill(-w / 2 - 2, -2, w / 2 + 2, 10, (Math.round(alpha * 0.33F) << 24));
-        g.drawString(this.font, name, -w / 2, 0, (alpha << 24) | COLORS[lastColor], false);
-        g.pose().popPose();
+        g.text(this.font, name, -w / 2, 0, (alpha << 24) | COLORS[lastColor], false);
+        g.pose().popMatrix();
     }
 
     @Override
@@ -133,7 +134,7 @@ public class WaypointAddScreen extends Screen {
 
         private int current() {
             int v = (int) Math.round(min + this.value * (max - min));
-            return Mth.clamp(Math.round(v / 5F) * 5, min, max);
+            return Math.clamp(Math.round(v / 5F) * 5, min, max);
         }
 
         @Override

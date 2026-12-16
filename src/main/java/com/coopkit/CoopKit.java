@@ -1,7 +1,9 @@
 package com.coopkit;
 
 import com.coopkit.cheats.CheatManager;
+import com.coopkit.map.SharedMapManager;
 import com.coopkit.net.Net;
+import com.coopkit.net.PingServer;
 import com.coopkit.pranks.AnimalSnacks;
 import com.coopkit.waypoints.WaypointManager;
 import net.fabricmc.api.ModInitializer;
@@ -16,16 +18,14 @@ public class CoopKit implements ModInitializer {
         Config.load();
         AnimalSnacks.register();
         Net.registerServer();
+        PingServer.register();
         CheatManager.register();
         WaypointManager.register();
+        SharedMapManager.register();
         ServerLifecycleEvents.SERVER_STARTED.register(CoopKit::onServerStarted);
     }
 
     private static void onServerStarted(MinecraftServer server) {
-        // Иначе сервер кикает за "полёт" при включённом чите полёта.
-        if (Config.cheatsEnabled) {
-            server.setFlightAllowed(true);
-        }
         // «Открыть для сети» в ванилле требует лицензию у входящих игроков.
         if (!server.isDedicatedServer() && Config.forceOfflineLan) {
             server.setUsesAuthentication(false);

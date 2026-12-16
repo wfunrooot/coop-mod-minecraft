@@ -28,11 +28,11 @@ public final class WaypointManager {
     }
 
     public static void add(ServerPlayer p, String rawName, int color, int size, int opacity, boolean publicMarker) {
-        MinecraftServer server = p.getServer();
+        MinecraftServer server = p.level().getServer();
         if (server == null) return;
         WaypointData data = WaypointData.get(server);
         if (data.list.size() >= MAX) {
-            p.displayClientMessage(Component.translatable("coopkit.msg.limit"), true);
+            p.sendSystemMessage(Component.translatable("coopkit.msg.limit"), true);
             return;
         }
 
@@ -43,10 +43,10 @@ public final class WaypointManager {
         Waypoint w = new Waypoint(
                 data.nextId++,
                 name,
-                p.level().dimension().location(),
+                p.level().dimension().identifier(),
                 p.blockPosition(),
                 color & 0xFFFFFF,
-                p.getGameProfile().getName(),
+                p.getGameProfile().name(),
                 Waypoint.clampSize(size),
                 Waypoint.clampOpacity(opacity),
                 p.getUUID(), publicMarker, new HashSet<>(), new HashSet<>());
@@ -56,11 +56,11 @@ public final class WaypointManager {
         broadcast(server);
         var message = Component.translatable("coopkit.msg.added", p.getDisplayName(), name);
         if (publicMarker) server.getPlayerList().broadcastSystemMessage(message, false);
-        else p.displayClientMessage(message, true);
+        else p.sendSystemMessage(message, true);
     }
 
     public static void remove(ServerPlayer p, int id) {
-        MinecraftServer server = p.getServer();
+        MinecraftServer server = p.level().getServer();
         if (server == null) return;
         WaypointData data = WaypointData.get(server);
         Optional<Waypoint> found = find(data, id);
@@ -68,7 +68,7 @@ public final class WaypointManager {
 
         Waypoint w = found.get();
         if (!visibleTo(w, p)) return;
-        if (w.ownedBy(p.getUUID(), p.getGameProfile().getName())) {
+        if (w.ownedBy(p.getUUID(), p.getGameProfile().name())) {
             data.list.remove(w);
         } else {
             w.shared().remove(p.getUUID());
@@ -79,24 +79,24 @@ public final class WaypointManager {
     }
 
     public static void share(ServerPlayer owner, int id, UUID recipientId) {
-        MinecraftServer server = owner.getServer();
+        MinecraftServer server = owner.level().getServer();
         if (server == null) return;
         WaypointData data = WaypointData.get(server);
         Waypoint w = find(data, id).orElse(null);
         ServerPlayer recipient = server.getPlayerList().getPlayer(recipientId);
-        if (w == null || recipient == null || !w.ownedBy(owner.getUUID(), owner.getGameProfile().getName())
+        if (w == null || recipient == null || !w.ownedBy(owner.getUUID(), owner.getGameProfile().name())
                 || visibleTo(w, recipient)) return;
 
         if (!w.publicMarker()) w.shared().add(recipientId);
         w.removed().remove(recipientId);
         data.setDirty();
         broadcast(server);
-        recipient.displayClientMessage(
+        recipient.sendSystemMessage(
                 Component.translatable("coopkit.msg.shared", owner.getDisplayName(), w.name()), false);
     }
 
     private static boolean visibleTo(Waypoint w, ServerPlayer player) {
-        return w.visibleTo(player.getUUID(), player.getGameProfile().getName());
+        return w.visibleTo(player.getUUID(), player.getGameProfile().name());
     }
 
     public static final int TP_SELF = 0;
@@ -106,10 +106,10 @@ public final class WaypointManager {
     /** Телепорт к метке — это чит: доступен хосту и тем, кому хост разрешил читы. */
     public static void teleport(ServerPlayer requester, int waypointId, int mode, UUID target) {
         if (!CheatManager.teleportAllowed(requester)) {
-            requester.displayClientMessage(Component.translatable("coopkit.msg.tp_denied"), true);
+            requester.sendSystemMessage(Component.translatable("coopkit.msg.tp_denied"), true);
             return;
         }
-        MinecraftServer server = requester.getServer();
+        MinecraftServer server = requester.level().getServer();
         if (server == null) return;
         Optional<Waypoint> found = find(WaypointData.get(server), waypointId);
         if (found.isEmpty()) return;
@@ -132,14 +132,15 @@ public final class WaypointManager {
 
         targets.removeIf(t -> !visibleTo(w, t));
         for (ServerPlayer t : targets) {
-            t.teleportTo(level, w.pos().getX() + 0.5, w.pos().getY(), w.pos().getZ() + 0.5, t.getYRot(), t.getXRot());
+            t.teleportTo(level, w.pos().getX() + 0.5, w.pos().getY(), w.pos().getZ() + 0.5,
+                    java.util.Set.of(), t.getYRot(), t.getXRot(), true);
             if (t != requester) {
-                t.displayClientMessage(Component.translatable("coopkit.msg.teleported_by",
+                t.sendSystemMessage(Component.translatable("coopkit.msg.teleported_by",
                         requester.getDisplayName(), w.name()), false);
             }
         }
         if (mode != TP_SELF && !targets.isEmpty()) {
-            requester.displayClientMessage(Component.translatable("coopkit.msg.teleported_others",
+            requester.sendSystemMessage(Component.translatable("coopkit.msg.teleported_others",
                     targets.size(), w.name()), true);
         }
     }
@@ -150,7 +151,7 @@ public final class WaypointManager {
 
     /** Повторная адресная отправка после того, как клиент завершил вход в мир. */
     public static void sendWaypoints(ServerPlayer player) {
-        MinecraftServer server = player.getServer();
+        MinecraftServer server = player.level().getServer();
         if (server == null) return;
         List<UUID> online = server.getPlayerList().getPlayers().stream().map(ServerPlayer::getUUID).toList();
         List<Waypoint> visible = WaypointData.get(server).list.stream()

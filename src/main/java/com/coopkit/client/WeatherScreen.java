@@ -1,13 +1,13 @@
 package com.coopkit.client;
 
 import com.coopkit.world.WorldControl;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 /** Погода и время суток. */
 public class WeatherScreen extends Screen {
@@ -48,7 +48,6 @@ public class WeatherScreen extends Screen {
         // точное время
         timeBox = new EditBox(this.font, left, top + 96, 2 * w + gap, 20, Component.translatable("coopkit.time.exact"));
         timeBox.setMaxLength(5);
-        timeBox.setFilter(s -> s.isEmpty() || s.matches("\\d{1,5}"));
         timeBox.setHint(Component.literal("0 – 23999"));
         addRenderableWidget(timeBox);
         addRenderableWidget(Button.builder(Component.translatable("coopkit.time.set"), b -> applyExact())
@@ -61,47 +60,53 @@ public class WeatherScreen extends Screen {
     private void applyExact() {
         String v = timeBox.getValue();
         if (v.isEmpty()) return;
-        int t = Integer.parseInt(v);
-        if (t > 23999) {
-            timeBox.setTextColor(0xFF5555);
+        int t;
+        try {
+            t = Integer.parseInt(v);
+        } catch (NumberFormatException ignored) {
+            t = -1;
+        }
+        if (t < 0 || t > 23999) {
+            timeBox.setTextColor(0xFFFF5555);
             return;
         }
-        timeBox.setTextColor(0xE0E0E0);
+        timeBox.setTextColor(0xFFE0E0E0);
         ClientNet.setTime(t);
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (timeBox.isFocused() && (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)) {
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        int keyCode = event.key();
+        if (timeBox.isFocused() && (keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER)) {
             applyExact();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override
-    public void tick() {
+    public void update(net.minecraft.client.DeltaTracker deltaTracker) {
         if (!ClientState.cheatsAllowed) onClose();
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g);
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        UiTheme.frame(g, this.width / 2 - 162, top - 31, this.width / 2 + 162, top + 158);
         int cx = this.width / 2;
-        g.drawCenteredString(this.font, this.title, cx, top - 24, 0xFFFFFF);
-        g.drawCenteredString(this.font, Component.translatable("coopkit.weather"), cx, top, 0xAAAAAA);
-        g.drawCenteredString(this.font, Component.translatable("coopkit.time"), cx, top + 42, 0xAAAAAA);
+        g.centeredText(this.font, this.title, cx, top - 24, 0xFFFFFFFF);
+        g.centeredText(this.font, Component.translatable("coopkit.weather"), cx, top, 0xFFAAAAAA);
+        g.centeredText(this.font, Component.translatable("coopkit.time"), cx, top + 42, 0xFFAAAAAA);
         String now = "";
         if (this.minecraft != null && this.minecraft.level != null) {
-            now = " (" + (this.minecraft.level.getDayTime() % 24000L) + ")";
+            now = " (" + Math.floorMod(this.minecraft.level.getOverworldClockTime(), 24000L) + ")";
         }
-        g.drawCenteredString(this.font, Component.translatable("coopkit.time.exact").append(now), cx, top + 84, 0xAAAAAA);
-        super.render(g, mouseX, mouseY, partialTick);
+        g.centeredText(this.font, Component.translatable("coopkit.time.exact").append(now), cx, top + 84, 0xFFAAAAAA);
+        super.extractRenderState(g);
     }
 
     @Override
     public void onClose() {
-        if (this.minecraft != null) this.minecraft.setScreen(parent);
+        if (this.minecraft != null) this.minecraft.gui.setScreen(parent);
     }
 
     @Override

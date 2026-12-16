@@ -20,10 +20,10 @@ final class OnlinePlayers {
         if (conn == null) return out;
         UUID self = mc.player != null ? mc.player.getUUID() : null;
         for (PlayerInfo info : conn.getOnlinePlayers()) {
-            if (excludeSelf && info.getProfile().getId().equals(self)) continue;
+            if (excludeSelf && info.getProfile().id().equals(self)) continue;
             out.add(info);
         }
-        out.sort(Comparator.comparing(i -> i.getProfile().getName().toLowerCase()));
+        out.sort(Comparator.comparing(i -> i.getProfile().name().toLowerCase()));
         return out;
     }
 }
