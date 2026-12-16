@@ -15,6 +15,7 @@ public class CoopKitClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         MapOptions.load();
+        VoiceScreen.register();
         KeyMappingHelper.registerKeyMapping(Keys.CHEATS);
         KeyMappingHelper.registerKeyMapping(Keys.ADD_WAYPOINT);
         KeyMappingHelper.registerKeyMapping(Keys.WAYPOINTS);

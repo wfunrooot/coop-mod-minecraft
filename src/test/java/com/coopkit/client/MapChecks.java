@@ -21,7 +21,22 @@ public final class MapChecks {
         checkProjection();
         checkTiles();
         checkPings();
+        checkPersonalization();
         System.out.println("CoopKit map checks passed");
+    }
+
+    private static void checkPersonalization() {
+        var square = MapWaypointStyle.Icon.SQUARE;
+        var defaults = new MapWaypointStyle(100, 100, true, square);
+        require(MapWaypointStyle.parse("125,70,false", defaults)
+                .equals(new MapWaypointStyle(125, 70, false, square)), "Legacy appearance keeps its values");
+        require(MapWaypointStyle.parse("125,70,false,HOME", defaults).icon() == MapWaypointStyle.Icon.HOME,
+                "Stored icon round trips");
+        require(MapWaypointStyle.parse("125,70,false,NEW_ICON", defaults).icon() == square,
+                "An unsupported icon falls back without losing appearance");
+        require(MapWaypointStyle.parse("broken", defaults).equals(defaults), "Malformed appearance uses defaults");
+        require(WaypointFavorites.parse("2,1,2, -1,0, ,bad, 3").equals(java.util.Set.of(1, 2, 3)),
+                "Favorites store only distinct, valid IDs");
     }
 
     private static void checkProjection() {

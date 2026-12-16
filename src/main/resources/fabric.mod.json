@@ -9,7 +9,8 @@
   "environment": "*",
   "entrypoints": {
     "main": ["com.coopkit.CoopKit"],
-    "client": ["com.coopkit.client.CoopKitClient"]
+    "client": ["com.coopkit.client.CoopKitClient"],
+    "voicechat": ["com.coopkit.voice.SimpleVoiceChatPlugin"]
   },
   "mixins": ["coopkit.mixins.json"],
   "depends": {

@@ -33,6 +33,7 @@ final class MapRenderer {
 
         if (!fullscreen) MapEntities.render(graphics, view, mc, partialTick, expanded);
         renderWaypoints(graphics, view, mc, dimension, fullscreen);
+        LastDeath.render(graphics, view, mc, fullscreen || expanded);
         if (MapOptions.players && mc.getConnection() != null) {
             if (fullscreen) {
                 for (ClientState.PlayerPos pos : ClientState.positions) {
@@ -107,9 +108,32 @@ final class MapRenderer {
     static void drawWaypointDot(GuiGraphicsExtractor graphics, Waypoint waypoint, MapWaypointStyle style, int x, int y,
                                 boolean fullscreen) {
         int radius = style.radius(fullscreen);
-        graphics.fill(x - radius - 1, y - radius - 1, x + radius + 2, y + radius + 2, (style.alpha() * 4 / 5) << 24);
-        graphics.fill(x - radius, y - radius, x + radius + 1, y + radius + 1,
-                (style.alpha() << 24) | waypoint.color());
+        int border = (style.alpha() * 4 / 5) << 24;
+        int color = (style.alpha() << 24) | (waypoint.color() & 0xFFFFFF);
+        switch (style.icon()) {
+            case SQUARE -> {
+                graphics.fill(x - radius - 1, y - radius - 1, x + radius + 2, y + radius + 2, border);
+                graphics.fill(x - radius, y - radius, x + radius + 1, y + radius + 1, color);
+            }
+            case DIAMOND, CIRCLE, HOME -> {
+                for (int dy = -radius; dy <= radius; dy++) {
+                    int r = switch (style.icon()) {
+                        case DIAMOND -> radius - Math.abs(dy);
+                        case CIRCLE -> (int) Math.sqrt(radius * radius - dy * dy);
+                        default -> dy < 0 ? radius + dy : Math.max(1, radius - 1);
+                    };
+                    graphics.fill(x - r - 1, y + dy, x + r + 2, y + dy + 1, border);
+                    graphics.fill(x - r, y + dy, x + r + 1, y + dy + 1, color);
+                }
+            }
+            case FLAG -> {
+                int left = x - radius, top = y - radius, right = x + radius + 1;
+                graphics.fill(left - 1, top - 1, right + 1, y + 1, border);
+                graphics.fill(left - 1, y + 1, left + 2, y + radius + 2, border);
+                graphics.fill(left, top, right, y, color);
+                graphics.fill(left, y, left + 1, y + radius + 1, color);
+            }
+        }
     }
 
     static Waypoint waypointAt(MapView view, Minecraft mc, double mouseX, double mouseY) {
