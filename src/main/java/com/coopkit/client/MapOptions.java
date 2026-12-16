@@ -16,6 +16,7 @@ final class MapOptions {
     static boolean players = true;
     static boolean mobs = true;
     static boolean minimapPings = true;
+    static boolean lastDeath = true;
     static boolean expand = true;
     static boolean followHeight;
     static int scale = 1;
@@ -35,6 +36,7 @@ final class MapOptions {
             players = enabled(config, "players");
             mobs = enabled(config, "mobs");
             minimapPings = enabled(config, "minimapPings");
+            lastDeath = enabled(config, "lastDeath");
             expand = enabled(config, "expand");
             followHeight = Boolean.parseBoolean(config.getProperty("followHeight", "false"));
             size = (int) number(config, "size", 104, 48, 256);
@@ -57,6 +59,7 @@ final class MapOptions {
         config.setProperty("players", Boolean.toString(players));
         config.setProperty("mobs", Boolean.toString(mobs));
         config.setProperty("minimapPings", Boolean.toString(minimapPings));
+        config.setProperty("lastDeath", Boolean.toString(lastDeath));
         config.setProperty("expand", Boolean.toString(expand));
         config.setProperty("followHeight", Boolean.toString(followHeight));
         config.setProperty("size", Integer.toString(size));

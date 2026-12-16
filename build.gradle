@@ -10,9 +10,14 @@ base {
 }
 
 repositories {
+    maven {
+        url = 'https://maven.maxhenkel.de/repository/public'
+        content { includeModule('de.maxhenkel.voicechat', 'voicechat-api') }
+    }
 }
 
 dependencies {
+    compileOnly 'de.maxhenkel.voicechat:voicechat-api:2.6.27'
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"

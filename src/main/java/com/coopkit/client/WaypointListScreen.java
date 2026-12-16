@@ -14,6 +14,7 @@ import net.minecraft.world.entity.player.Player;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 public class WaypointListScreen extends Screen {
     private static final int MAX_PER_PAGE = 7;
@@ -33,7 +34,7 @@ public class WaypointListScreen extends Screen {
     private Visibility visibility = Visibility.ALL;
 
     private enum Visibility {
-        ALL("all"), PUBLIC("public"), NONPUBLIC("nonpublic");
+        ALL("all"), PUBLIC("public"), NONPUBLIC("nonpublic"), FAVORITES("favorites");
 
         final String key;
 
@@ -45,12 +46,18 @@ public class WaypointListScreen extends Screen {
             return switch (this) {
                 case ALL -> PUBLIC;
                 case PUBLIC -> NONPUBLIC;
-                case NONPUBLIC -> ALL;
+                case NONPUBLIC -> FAVORITES;
+                case FAVORITES -> ALL;
             };
         }
 
-        boolean includes(Waypoint w) {
-            return this == ALL || (this == PUBLIC) == w.publicMarker();
+        boolean includes(Waypoint w, Set<Integer> favorites) {
+            return switch (this) {
+                case ALL -> true;
+                case PUBLIC -> w.publicMarker();
+                case NONPUBLIC -> !w.publicMarker();
+                case FAVORITES -> favorites.contains(w.id());
+            };
         }
     }
 
@@ -88,8 +95,9 @@ public class WaypointListScreen extends Screen {
         seenAllowed = ClientState.teleportAllowed;
         ordered = WaypointOrder.sort(seen);
         String needle = query.strip().toLowerCase(Locale.ROOT);
+        var favorites = WaypointFavorites.current();
         List<Waypoint> all = !filtered() ? ordered : ordered.stream()
-                .filter(visibility::includes)
+                .filter(w -> visibility.includes(w, favorites))
                 .filter(w -> needle.isEmpty() || w.name().toLowerCase(Locale.ROOT).contains(needle)
                         || w.owner().toLowerCase(Locale.ROOT).contains(needle))
                 .toList();
@@ -110,6 +118,13 @@ public class WaypointListScreen extends Screen {
         for (int i = 0; i < shown.size(); i++) {
             Waypoint w = shown.get(i);
             int y = TOP + i * ROW;
+
+            boolean favorite = favorites.contains(w.id());
+            Button star = addRenderableWidget(Button.builder(Component.literal(favorite ? "★" : "☆"), b -> {
+                WaypointFavorites.toggle(w.id());
+                rebuild();
+            }).bounds(left + 82, y, 20, 20).build());
+            star.setTooltip(Tooltip.create(Component.translatable(favorite ? "coopkit.list.unfavorite" : "coopkit.list.favorite")));
 
             boolean hidden = HiddenWaypoints.isHidden(w.id());
             Button eye = addRenderableWidget(Button.builder(Component.literal(hidden ? "§8◎" : "◉"), b -> {
@@ -193,14 +208,18 @@ public class WaypointListScreen extends Screen {
 
         addRenderableWidget(Button.builder(Component.translatable("coopkit.screen.map"), b -> {
             if (this.minecraft != null) this.minecraft.gui.setScreen(new MapScreen());
-        }).bounds(left, by + 26, 100, 20).build());
+        }).bounds(left, by + 26, 72, 20).build());
 
         addRenderableWidget(Button.builder(Component.translatable("coopkit.map.settings"), b -> {
             if (this.minecraft != null) this.minecraft.gui.setScreen(new MapSettingsScreen(this));
-        }).bounds(left + 104, by + 26, 112, 20).build());
+        }).bounds(left + 76, by + 26, 104, 20).build());
+
+        addRenderableWidget(Button.builder(Component.translatable("coopkit.voice.button"), b -> {
+            if (this.minecraft != null) this.minecraft.gui.setScreen(new VoiceScreen(this));
+        }).bounds(left + 184, by + 26, 64, 20).build());
 
         addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> onClose())
-                .bounds(left + 220, by + 26, 100, 20).build());
+                .bounds(left + 252, by + 26, 68, 20).build());
     }
 
     private static Component hudLabel() {
@@ -241,9 +260,9 @@ public class WaypointListScreen extends Screen {
             int y = TOP + i * ROW;
             boolean hidden = HiddenWaypoints.isHidden(w.id());
             int nameColor = hidden ? 0xFF777777 : 0xFFFFFFFF;
-            if (dragId == w.id()) g.fill(left - 3, y - 1, left + 102, y + 21, 0x6655AAFF);
+            if (dragId == w.id()) g.fill(left - 3, y - 1, left + 80, y + 21, 0x6655AAFF);
             g.fill(left, y + 5, left + 10, y + 15, (hidden ? 0x66000000 : 0xFF000000) | w.color());
-            g.text(this.font, this.font.plainSubstrByWidth(w.name(), 88), left + 14, y + 1, nameColor);
+            g.text(this.font, this.font.plainSubstrByWidth(w.name(), 66), left + 14, y + 1, nameColor);
 
             String coords = w.pos().getX() + " " + w.pos().getY() + " " + w.pos().getZ();
             String where;
@@ -253,7 +272,7 @@ public class WaypointListScreen extends Screen {
             } else {
                 where = w.dim().getPath() + " · " + coords;
             }
-            g.text(this.font, this.font.plainSubstrByWidth(where + " · " + w.owner(), 88),
+            g.text(this.font, this.font.plainSubstrByWidth(where + " · " + w.owner(), 66),
                     left + 14, y + 11, 0xFF999999);
         }
         super.extractRenderState(g);
@@ -262,7 +281,7 @@ public class WaypointListScreen extends Screen {
     @Override
     public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
         double mouseX = event.x(), mouseY = event.y();
-        if (event.isLeftMouse() && !filtered() && mouseX >= left() && mouseX <= left() + 100) {
+        if (event.isLeftMouse() && !filtered() && mouseX >= left() && mouseX < left() + 82) {
             int row = (int) ((mouseY - TOP) / ROW);
             if (row >= 0 && row < shown.size() && mouseY >= TOP && mouseY < TOP + shown.size() * ROW) {
                 dragId = shown.get(row).id();
@@ -288,7 +307,7 @@ public class WaypointListScreen extends Screen {
         if (event.isLeftMouse() && dragId >= 0) {
             if (dragged) {
                 int row = (int) ((mouseY - TOP) / ROW);
-                if (mouseY >= TOP && mouseX >= left() && mouseX <= left() + 100 && row >= 0 && row < shown.size()) {
+                if (mouseY >= TOP && mouseX >= left() && mouseX < left() + 82 && row >= 0 && row < shown.size()) {
                     Waypoint target = shown.get(row);
                     int targetIndex = ordered.indexOf(target);
                     WaypointOrder.moveToIndex(seen, dragId, targetIndex);

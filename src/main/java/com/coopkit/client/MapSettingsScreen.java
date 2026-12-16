@@ -23,7 +23,7 @@ final class MapSettingsScreen extends Screen {
         int buttonWidth = (panelWidth - 20) / 2;
         int left = width / 2 - panelWidth / 2 + 8;
         int right = left + buttonWidth + 4;
-        top = Math.max(4, height / 2 - 72);
+        top = Math.max(4, height / 2 - 84);
 
         addRenderableWidget(CycleButton.onOffBuilder(MapOptions.minimap).create(
                 left, top + 21, buttonWidth, 20, Component.translatable("coopkit.map.option.minimap"), (b, value) -> {
@@ -70,14 +70,19 @@ final class MapSettingsScreen extends Screen {
                     MapOptions.minimapPings = value;
                     MapOptions.save();
                 }));
+        addRenderableWidget(CycleButton.onOffBuilder(MapOptions.lastDeath).create(
+                right, top + 117, buttonWidth, 20, Component.translatable("coopkit.map.last_death"), (b, value) -> {
+                    MapOptions.lastDeath = value;
+                    MapOptions.save();
+                }));
         addRenderableWidget(Button.builder(CommonComponents.GUI_BACK, b -> onClose())
-                .bounds(right, top + 117, buttonWidth, 20).build());
+                .bounds(right, top + 141, buttonWidth, 20).build());
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics) {
         int left = width / 2 - panelWidth / 2;
-        UiTheme.frame(graphics, left, top, left + panelWidth, top + 147);
+        UiTheme.frame(graphics, left, top, left + panelWidth, top + 171);
         graphics.centeredText(font, title, width / 2, top + 7, UiTheme.TEXT);
         super.extractRenderState(graphics);
     }
