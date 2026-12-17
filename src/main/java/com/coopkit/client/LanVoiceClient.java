@@ -69,6 +69,14 @@ final class LanVoiceClient {
 
     static Component hint() { return TALK.getTranslatedKeyMessage(); }
 
+    static void renderIndicator(net.minecraft.client.gui.GuiGraphicsExtractor graphics, Minecraft c) {
+        if (capture != null && capture.recording() && talkHeld(c)) {
+            graphics.centeredText(c.font, Component.translatable("coopkit.voice.native.talking"),
+                    graphics.guiWidth() / 2, graphics.guiHeight() - 57, 0xFFFFB366);
+        }
+    }
+
+
     static Component status(Minecraft c) {
         String key = !enabled ? "off" : !canUse(c) ? "unavailable"
                 : captureError ? "mic_error" : playbackError ? "output_error"
@@ -122,7 +130,7 @@ final class LanVoiceClient {
             if (capture != started) return;
             capture = null;
             captureError = true;
-            if (c.player != null) c.player.displayClientMessage(
+            if (c.player != null) c.gui.hud.setOverlayMessage(
                     Component.translatable("coopkit.voice.native.mic_error"), true);
         }));
     }
