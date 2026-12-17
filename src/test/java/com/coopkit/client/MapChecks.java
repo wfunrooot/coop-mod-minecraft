@@ -23,6 +23,7 @@ public final class MapChecks {
         checkPings();
         checkPersonalization();
         checkGroups();
+        checkVoice();
         System.out.println("CoopKit map checks passed");
     }
 
@@ -38,6 +39,36 @@ public final class MapChecks {
         require(MapWaypointStyle.parse("broken", defaults).equals(defaults), "Malformed appearance uses defaults");
         require(WaypointFavorites.parse("2,1,2, -1,0, ,bad, 3").equals(java.util.Set.of(1, 2, 3)),
                 "Favorites store only distinct, valid IDs");
+    }
+
+    private static void checkVoice() {
+        require(com.coopkit.voice.LanVoicePolicy.FRAME_SAMPLES * 50 == com.coopkit.voice.LanVoicePolicy.SAMPLE_RATE,
+                "Voice samples match the 20 ms frame duration");
+        require((com.coopkit.voice.LanVoicePolicy.encode((short) 0) & 255) == 0xFF, "Voice silence encodes correctly");
+        int last = Short.MIN_VALUE;
+        for (int pcm = Short.MIN_VALUE; pcm <= Short.MAX_VALUE; pcm++) {
+            int recovered = com.coopkit.voice.LanVoicePolicy.decode(com.coopkit.voice.LanVoicePolicy.encode((short) pcm));
+            require(recovered >= last && Math.abs(recovered - pcm) <= 644, "Voice round trip preserves speech sample order");
+            last = recovered;
+        }
+        byte[] source = new byte[960 * 2];
+        for (int i = 0; i < source.length; i += 2) {
+            source[i] = 0x34;
+            source[i + 1] = 0x12;
+        }
+        byte[] audio = LanVoiceAudio.compress(source, 960);
+        require(audio.length == 320, "48 kHz device frame compresses to 320 bytes");
+        int[] mix = new int[audio.length];
+        for (int i = 0; i < audio.length; i++) mix[i] = com.coopkit.voice.LanVoicePolicy.decode(audio[i]);
+        byte[] output = new byte[882 * 2];
+        LanVoiceAudio.toDeviceFrame(mix, 1, output, 882);
+        for (int i = 0; i < output.length; i += 2)
+            require((short)((output[i] & 255) | ((output[i + 1] & 255) << 8)) == mix[0],
+                    "Device interpolation and PCM byte order");
+        var p = new com.coopkit.voice.LanVoicePackets.Down(UUID.randomUUID(), audio);
+        byte encoded = audio[0];
+        audio[0] = 0;
+        require(p.audio()[0] == encoded, "Voice relay frame is immutable");
     }
 
     private static void checkGroups() {

@@ -16,6 +16,7 @@ public class CoopKitClient implements ClientModInitializer {
     public void onInitializeClient() {
         MapOptions.load();
         VoiceScreen.register();
+        LanVoiceClient.register();
         KeyMappingHelper.registerKeyMapping(Keys.CHEATS);
         KeyMappingHelper.registerKeyMapping(Keys.ADD_WAYPOINT);
         KeyMappingHelper.registerKeyMapping(Keys.WAYPOINTS);
@@ -57,6 +58,7 @@ public class CoopKitClient implements ClientModInitializer {
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("coopkit", "hud"), graphics -> {
             Minecraft mc = Minecraft.getInstance();
             WaypointHud.render(graphics, mc.getWindow().getGuiScaledWidth());
+            LanVoiceClient.renderIndicator(graphics, mc);
             MiniMapHud.render(graphics, mc, graphics.deltaTracker().getGameTimeDeltaPartialTick(false));
         });
 
