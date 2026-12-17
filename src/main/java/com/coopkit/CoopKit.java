@@ -5,6 +5,8 @@ import com.coopkit.map.SharedMapManager;
 import com.coopkit.net.Net;
 import com.coopkit.net.PingServer;
 import com.coopkit.pranks.AnimalSnacks;
+import com.coopkit.voice.LanVoicePackets;
+import com.coopkit.voice.LanVoiceServer;
 import com.coopkit.waypoints.WaypointManager;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -19,6 +21,8 @@ public class CoopKit implements ModInitializer {
         AnimalSnacks.register();
         Net.registerServer();
         PingServer.register();
+        LanVoicePackets.registerTypes();
+        LanVoiceServer.register();
         CheatManager.register();
         WaypointManager.register();
         SharedMapManager.register();
