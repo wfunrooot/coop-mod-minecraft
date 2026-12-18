@@ -251,5 +251,10 @@
   "coopkit.hud.layout.voice_nearby": "Nearby voices",
   "coopkit.hud.layout.voice_mic": "Microphone",
   "coopkit.hud.layout.opacity": "Opacity: %s%%",
-  "coopkit.hud.layout.hint": "Drag to move. Drag the corner or scroll to resize."
+  "coopkit.hud.layout.hint": "Drag to move. Drag the corner or scroll to resize.",
+  "coopkit.voice.audio.sensitivity": "Mic sensitivity: %s%%",
+  "coopkit.voice.audio.loopback_start": "Listen to my mic locally (%s s)",
+  "coopkit.voice.audio.loopback_stop": "Stop listening",
+  "coopkit.voice.audio.headphones": "Use headphones. This test plays quietly and stays on your computer.",
+  "coopkit.voice.audio.loopback_failed": "Could not open the mic or speaker"
 }

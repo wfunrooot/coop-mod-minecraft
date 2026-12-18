@@ -55,36 +55,55 @@ final class LanVoiceAudio {
         PREFS.putDouble("voice-output-volume", volume);
     }
 
+    static final int LOOPBACK_SECONDS = 8;
+    private static final UUID LOOPBACK_SOURCE = new UUID(0, 0);
     private static volatile Capture test;
+    private static volatile Playback testPlayback;
     private static volatile boolean testFailed;
     private static volatile double level;
     static boolean isMicTesting() { return test != null; }
+    static boolean isLoopback() { return test != null && testPlayback != null; }
     static boolean micTestFailed() { return testFailed; }
     static double micLevel() { return level; }
-    static synchronized void startMicTest() {
+
+    static synchronized void startMicTest() { startTest(false); }
+    static synchronized void startLoopback() { startTest(true); }
+
+    private static void startTest(boolean loopback) {
         stopMicTest();
         var capture = new Capture();
+        var output = loopback ? new Playback(true) : null;
+        testPlayback = output;
         test = capture;
-        capture.start(null, peak -> {
+        capture.start(output == null ? null : frame -> output.receive(LOOPBACK_SOURCE, frame, () -> failTest(capture)),
+                peak -> {
+                    synchronized (LanVoiceAudio.class) {
+                        if (test == capture) level = peak;
+                    }
+                }, () -> failTest(capture));
+        if (loopback) java.util.concurrent.CompletableFuture.delayedExecutor(LOOPBACK_SECONDS,
+                java.util.concurrent.TimeUnit.SECONDS).execute(() -> {
             synchronized (LanVoiceAudio.class) {
-                if (test == capture) level = peak;
-            }
-        }, () -> {
-            synchronized (LanVoiceAudio.class) {
-                if (test == capture) {
-                    test = null;
-                    level = 0;
-                    testFailed = true;
-                }
+                if (test == capture) stopMicTest();
             }
         });
     }
+
+    private static synchronized void failTest(Capture capture) {
+        if (test != capture) return;
+        stopMicTest();
+        testFailed = true;
+    }
+
     static synchronized void stopMicTest() {
         var old = test;
         test = null;
+        var output = testPlayback;
+        testPlayback = null;
         level = 0;
         testFailed = false;
         if (old != null) old.stop();
+        if (output != null) output.close();
     }
 
     private static final int FRAME_SAMPLES = LanVoicePolicy.FRAME_SAMPLES;
@@ -117,17 +136,19 @@ final class LanVoiceAudio {
                     int samples = (int) input.getFormat().getSampleRate() / 50;
                     int channels = input.getFormat().getChannels();
                     byte[] pcm = new byte[samples * 2 * channels];
+                    var processor = new MicSensitivity.Processor();
+                    short[] frame = new short[FRAME_SAMPLES];
                     while (active) {
                         int n = input.read(pcm, 0, pcm.length);
                         if (!active) break;
                         if (n != pcm.length) throw new LineUnavailableException("Incomplete frame");
-                        double gain = micGain;
-                        if (onFrame != null) onFrame.accept(compress(pcm, samples, channels, gain));
-                        else {
+                        toCaptureFrame(pcm, samples, channels, micGain, frame);
+                        processor.apply(frame);
+                        if (onFrame != null) onFrame.accept(encodeFrame(frame));
+                        if (onLevel != null) {
                             int peak = 0;
-                            for (int i = 0; i < pcm.length; i += 2)
-                                peak = Math.max(peak, Math.abs(readSample(pcm, i)));
-                            onLevel.accept(Math.min(1, peak * gain / 32768.0));
+                            for (short sample : frame) peak = Math.max(peak, Math.abs((int) sample));
+                            onLevel.accept(peak / 32768.0);
                         }
                     }
                 } catch (Exception e) {
@@ -150,6 +171,10 @@ final class LanVoiceAudio {
     private record Frame(byte[] audio, long at) {}
 
     static final class Playback {
+        private final boolean loopback;
+        Playback() { this(false); }
+        private Playback(boolean loopback) { this.loopback = loopback; }
+
         private final HashMap<UUID, ArrayDeque<Frame>> pending = new HashMap<>();
         private boolean running;
         private boolean closed;
@@ -158,14 +183,14 @@ final class LanVoiceAudio {
 
         synchronized void receive(UUID id, byte[] audio, Runnable onError) {
             long now = System.nanoTime();
-            if (closed || now < retryAt || playerVolume(id) == 0) return;
+            if (closed || now < retryAt || (!loopback && playerVolume(id) == 0)) return;
             var queue = pending.get(id);
             if (queue == null && pending.size() < MAX_SPEAKERS) {
                 queue = new ArrayDeque<>();
                 pending.put(id, queue);
             }
             if (queue == null) return;
-            if (queue.size() == MAX_QUEUE) queue.removeFirst();
+            if (queue.size() == (loopback ? 2 : MAX_QUEUE)) queue.removeFirst();
             queue.addLast(new Frame(audio, now));
             if (!running) {
                 running = true;
@@ -177,7 +202,7 @@ final class LanVoiceAudio {
         private void run(Runnable onError) {
             boolean failed = false;
             try {
-                var out = VoiceDevices.openOutput(FORMATS, 80);
+                var out = VoiceDevices.openOutput(FORMATS, loopback ? 40 : 80);
                 synchronized (this) {
                     line = out;
                     if (closed) return;
@@ -203,14 +228,14 @@ final class LanVoiceAudio {
                             var frame = q.pollFirst();
                             if (q.isEmpty()) it.remove();
                             if (frame == null) continue;
-                            double gain = playerVolume(entry.getKey());
+                            double gain = loopback ? 1 : playerVolume(entry.getKey());
                             if (gain == 0) continue;
                             sources++;
                             mixSpeaker(mix, frame.audio(), gain);
                         }
                     }
                     if (sources == 0) continue;
-                    toDeviceFrame(mix, sources, pcm, samples, channels, volume);
+                    toDeviceFrame(mix, sources, pcm, samples, channels, loopback ? volume * 0.20 : volume);
                     out.write(pcm, 0, pcm.length);
                 }
             } catch (Exception e) {
@@ -258,7 +283,12 @@ final class LanVoiceAudio {
     }
 
     static byte[] compress(byte[] pcm, int count, int channels, double gain) {
-        byte[] audio = new byte[FRAME_SAMPLES];
+        short[] frame = new short[FRAME_SAMPLES];
+        toCaptureFrame(pcm, count, channels, gain, frame);
+        return encodeFrame(frame);
+    }
+
+    private static void toCaptureFrame(byte[] pcm, int count, int channels, double gain, short[] frame) {
         for (int i = 0; i < FRAME_SAMPLES; i++) {
             int from = i * count / FRAME_SAMPLES;
             int to = (i + 1) * count / FRAME_SAMPLES;
@@ -268,8 +298,13 @@ final class LanVoiceAudio {
                     total += readSample(pcm, (p * channels + channel) * 2);
             }
             int sample = total / ((to - from) * channels);
-            audio[i] = LanVoicePolicy.encode(scaleSample(sample, gain));
+            frame[i] = scaleSample(sample, gain);
         }
+    }
+
+    private static byte[] encodeFrame(short[] frame) {
+        byte[] audio = new byte[FRAME_SAMPLES];
+        for (int i = 0; i < FRAME_SAMPLES; i++) audio[i] = LanVoicePolicy.encode(frame[i]);
         return audio;
     }
 

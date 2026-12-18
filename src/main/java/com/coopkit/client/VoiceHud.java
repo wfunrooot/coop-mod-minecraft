@@ -12,18 +12,17 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.multiplayer.PlayerInfo;
-import net.minecraft.network.chat.Component;
 
 final class VoiceHud {
-    static final int BASE_WIDTH = 124;
-    static final int GROUP_HEIGHT = 121;
-    static final int NEARBY_HEIGHT = 69;
-    static final int MIC_WIDTH = 20;
-    static final int MIC_HEIGHT = 18;
-    private static final int ROW = 13;
-    private static final int FACE = 9;
+    static final int FACE = 14;
+    static final int ROW = 18;
+    static final int BASE_WIDTH = FACE + 2;
     private static final int MAX_NEARBY = 4;
     private static final int MAX_GROUP = 8;
+    static final int GROUP_HEIGHT = MAX_GROUP * ROW - 2;
+    static final int NEARBY_HEIGHT = MAX_NEARBY * ROW - 2;
+    static final int MIC_WIDTH = 20;
+    static final int MIC_HEIGHT = 18;
     private static final Comparator<Row> ORDER = Comparator
             .comparing((Row row) -> row.name().toLowerCase(Locale.ROOT)).thenComparing(Row::id);
 
@@ -55,34 +54,28 @@ final class VoiceHud {
         var active = LanVoiceClient.speakers();
         if (!groupRows.isEmpty()) {
             renderRoster(graphics, mc, HudLayout.Element.VOICE_GROUP, GROUP_HEIGHT,
-                    group.name() == null ? Component.translatable("coopkit.voice.hud.group") : Component.literal(group.name()),
                     groupRows.subList(0, Math.min(MAX_GROUP, groupRows.size())), active, self);
         }
         if (!LanVoiceClient.enabled()) return;
         if (!nearby.isEmpty()) {
             renderRoster(graphics, mc, HudLayout.Element.VOICE_NEARBY, NEARBY_HEIGHT,
-                    Component.translatable("coopkit.voice.hud.nearby"),
                     nearby.subList(0, Math.min(MAX_NEARBY, nearby.size())), active, self);
         }
         renderMic(graphics);
     }
 
     private static void renderRoster(GuiGraphicsExtractor graphics, Minecraft mc, HudLayout.Element element,
-                                     int baseHeight, Component label, List<Row> rows, Set<UUID> active, UUID self) {
+                                     int baseHeight, List<Row> rows, Set<UUID> active, UUID self) {
         var placement = HudLayout.get(element);
         var box = HudLayout.bounds(element, graphics.guiWidth(), graphics.guiHeight(), BASE_WIDTH, baseHeight);
         if (box.width() <= 0 || box.height() <= 0) return;
         int opacity = placement.opacity();
-        int bodyHeight = 17 + ROW * rows.size();
         var pose = graphics.pose();
         pose.pushMatrix();
         try {
             pose.translate(box.left(), box.top());
             pose.scale(box.width() / (float) BASE_WIDTH, box.height() / (float) baseHeight);
-            graphics.fill(0, 0, BASE_WIDTH, bodyHeight, tint(0x111B24, opacity * 3 / 4));
-            graphics.outline(0, 0, BASE_WIDTH, bodyHeight, tint(0x55C8E8, opacity));
-            heading(graphics, mc, label, 3, opacity);
-            int y = 16;
+            int y = 1;
             for (Row row : rows) {
                 drawRow(graphics, mc, row, y, opacity, LanVoiceClient.enabled() &&
                         (row.id().equals(self) ? LanVoiceClient.ownSpeaking() : active.contains(row.id())));
@@ -110,19 +103,18 @@ final class VoiceHud {
         }
     }
 
-    private static void heading(GuiGraphicsExtractor g, Minecraft mc, Component label, int y, int opacity) {
-        g.text(mc.font, mc.font.plainSubstrByWidth(label.getString(), BASE_WIDTH - 10),
-                5, y + 1, tint(0x88DAF0, opacity), false);
-    }
-
     private static void drawRow(GuiGraphicsExtractor g, Minecraft mc, Row row, int y, int opacity, boolean speaking) {
-        int x = 6;
+        int x = 1;
         if (speaking) g.outline(x - 1, y - 1, FACE + 2, FACE + 2, tint(0xFFFFFF, opacity));
         PlayerInfo info = mc.getConnection().getPlayerInfo(row.id());
-        if (info != null) PlayerFaceExtractor.extractRenderState(g, info.getSkin(), x, y, FACE, tint(0xFFFFFF, opacity));
-        else g.fill(x, y, x + FACE, y + FACE, tint(0x496579, opacity));
-        g.text(mc.font, mc.font.plainSubstrByWidth(row.name(), BASE_WIDTH - 25),
-                x + FACE + 5, y, tint(0xF4F8FB, opacity), false);
+        if (info != null) {
+            PlayerFaceExtractor.extractRenderState(g, info.getSkin(), x, y, FACE, tint(0xFFFFFF, opacity));
+        } else {
+            // A face silhouette, not a row or roster background, when the skin is unavailable.
+            g.fill(x, y, x + FACE, y + FACE, tint(0x496579, opacity));
+            g.fill(x + 3, y + 5, x + 5, y + 7, tint(0xC8D5DF, opacity));
+            g.fill(x + 9, y + 5, x + 11, y + 7, tint(0xC8D5DF, opacity));
+        }
     }
 
     private static void microphone(GuiGraphicsExtractor g, int x, int y, boolean talking, boolean muted, int opacity) {

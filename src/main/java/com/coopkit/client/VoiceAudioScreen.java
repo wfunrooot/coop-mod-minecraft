@@ -17,6 +17,7 @@ final class VoiceAudioScreen extends Screen {
     private final Screen parent;
     private List<PlayerInfo> players = List.of();
     private UUID selectedPlayer;
+    private Button loopback;
 
     VoiceAudioScreen(Screen parent) {
         super(tr("title"));
@@ -29,7 +30,15 @@ final class VoiceAudioScreen extends Screen {
 
     @Override public boolean isPauseScreen() { return false; }
     @Override public void onClose() { if (minecraft != null) minecraft.gui.setScreen(parent); }
-    private int top() { return Math.max(4, (height - 141) / 2); }
+    @Override public void removed() {
+        LanVoiceClient.stopLocalMicTest();
+        super.removed();
+    }
+    private int top() { return Math.max(3, (height - 214) / 2); }
+    private Component loopbackLabel() {
+        return tr(LanVoiceAudio.isLoopback() ? "loopback_stop" : "loopback_start",
+                LanVoiceAudio.LOOPBACK_SECONDS);
+    }
 
     @Override protected void init() {
         players = OnlinePlayers.list(true);
@@ -51,11 +60,19 @@ final class VoiceAudioScreen extends Screen {
             addRenderableWidget(Button.builder(Component.literal(">"), b -> cycle(1))
                     .bounds(x + w - 20, y + 77, 20, 20).build()).active = players.size() > 1;
         }
+        addSlider(x, y + 101, w, MicSensitivity.value(),
+                v -> tr("sensitivity", percent(v)), MicSensitivity::setValue);
+        loopback = addRenderableWidget(Button.builder(loopbackLabel(), b -> {
+            if (LanVoiceAudio.isLoopback()) LanVoiceClient.stopLocalMicTest();
+            else LanVoiceClient.startLocalMicTest();
+            b.setMessage(loopbackLabel());
+        }).bounds(x, y + 149, w, 20).build());
         addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> onClose())
-                .bounds(width / 2 - 54, y + 109, 108, 20).build());
+                .bounds(width / 2 - 54, y + 188, 108, 20).build());
     }
 
     @Override public void tick() {
+        if (loopback != null) loopback.setMessage(loopbackLabel());
         var online = OnlinePlayers.list(true);
         if (!online.stream().map(p -> p.getProfile().id()).toList()
                 .equals(players.stream().map(p -> p.getProfile().id()).toList())) rebuild();
@@ -84,9 +101,22 @@ final class VoiceAudioScreen extends Screen {
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
         int panel = Math.min(306, width - 8), left = (width - panel) / 2, y = top();
-        UiTheme.frame(graphics, left, y, left + panel, y + 138);
+        UiTheme.frame(graphics, left, y, left + panel, y + 213);
         graphics.centeredText(font, title, width / 2, y + 9, UiTheme.TEXT);
         if (selectedPlayer == null) graphics.centeredText(font, tr("none"), width / 2, y + 83, UiTheme.TEXT);
+        int lineY = y + 126;
+        for (var line : font.split(tr("headphones"), panel - 18)) {
+            if (lineY > y + 136) break;
+            graphics.text(font, line, left + 9, lineY, UiTheme.TEXT, false);
+            lineY += 10;
+        }
+        if (LanVoiceAudio.isLoopback()) {
+            int meter = panel - 18;
+            graphics.fill(left + 9, y + 174, left + 9 + meter, y + 180, 0xFF202933);
+            graphics.fill(left + 9, y + 174, left + 9 + (int)(meter * LanVoiceAudio.micLevel()), y + 180, 0xFF66DCF5);
+        } else if (LanVoiceAudio.micTestFailed()) {
+            graphics.centeredText(font, tr("loopback_failed"), width / 2, y + 175, UiTheme.TEXT);
+        }
         super.extractRenderState(graphics);
     }
 }

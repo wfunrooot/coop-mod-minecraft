@@ -93,6 +93,16 @@ final class MiniMapLayoutScreen extends Screen {
         if (target == null) {
             var bounds = MiniMapHud.bounds(width, height, false);
             MiniMapHud.draw(graphics, minecraft, graphics.deltaTracker().getGameTimeDeltaPartialTick(false), bounds, false);
+        } else if (target == HudLayout.Element.VOICE_GROUP || target == HudLayout.Element.VOICE_NEARBY) {
+            int alpha = Math.round(opacityValue() * 2.55f);
+            int face = Math.max(1, Math.round(b.width() * VoiceHud.FACE / (float) VoiceHud.BASE_WIDTH));
+            int xFace = b.left() + (b.width() - face) / 2;
+            int rows = (baseHeight() + 2) / VoiceHud.ROW;
+            for (int i = 0; i < rows; i++) {
+                int yFace = b.top() + Math.round((1 + i * VoiceHud.ROW) * b.height() / (float) baseHeight());
+                graphics.fill(xFace, yFace, xFace + face, yFace + face, (alpha << 24) | 0x496579);
+                if (i == 0) graphics.outline(xFace - 1, yFace - 1, face + 2, face + 2, (alpha << 24) | 0xFFFFFF);
+            }
         } else {
             int alpha = Math.round(opacityValue() * 2.55f);
             graphics.fill(b.left(), b.top(), b.left() + b.width(), b.top() + b.height(), (alpha << 24) | 0x18242D);

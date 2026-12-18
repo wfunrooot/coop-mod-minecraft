@@ -12,6 +12,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.network.chat.Component;
 
 import java.util.HashMap;
@@ -68,7 +69,7 @@ final class LanVoiceClient {
                 sessionListening = false;
                 sessionBackgroundOpen = false;
                 selfMuted = false;
-                LanVoiceAudio.stopMicTest();
+                stopLocalMicTest();
                 lastLevel = null;
                 stopAudio();
             });
@@ -92,6 +93,7 @@ final class LanVoiceClient {
         if (!sessionListening) {
             sessionMode = Mode.OFF;
             sessionBackgroundOpen = false;
+            stopLocalMicTest();
             stopAudio();
         }
         changeSubscription(sessionListening && canUse(c));
@@ -134,6 +136,7 @@ final class LanVoiceClient {
 
     static boolean selfMuted() { return selfMuted; }
     static void setSelfMuted(boolean muted) {
+        if (selfMuted != muted) stopLocalMicTest();
         selfMuted = muted;
         stopCapture();
         needsRelease = true;
@@ -142,7 +145,27 @@ final class LanVoiceClient {
     static boolean transmitting() {
         return capture != null && capture.recording() && talkHeld(Minecraft.getInstance());
     }
-    static void devicesChanged() { stopAudio(); }
+    static void devicesChanged() {
+        stopLocalMicTest();
+        stopAudio();
+    }
+
+    /** Preview is local only. Clear live capture ownership before opening the test line. */
+    static boolean startLocalMicTest() {
+        var c = Minecraft.getInstance();
+        if (!canTest(c)) return false;
+        stopCapture();
+        needsRelease = true;
+        LanVoiceAudio.startLoopback();
+        return true;
+    }
+
+    static void stopLocalMicTest() { LanVoiceAudio.stopMicTest(); }
+
+    private static boolean canTest(Minecraft c) {
+        return !externalInstalled() && c.player != null && c.level != null && c.getConnection() != null
+                && c.isWindowActive() && c.gui.screen() != null;
+    }
 
     static Component muteHint() {
         return MUTE.isUnbound() ? Component.translatable("coopkit.voice.settings.mute_unbound")
@@ -169,27 +192,31 @@ final class LanVoiceClient {
     private static boolean talkHeld(Minecraft c) {
         if (!subscribed || !canUse(c) || lastLevel != c.level || !c.player.isAlive()
                 || c.player.isSpectator() || selfMuted || LanVoiceAudio.isMicTesting()) return false;
-        boolean focusedGameplay = c.isWindowActive() && c.gui.screen() == null;
+        var screen = c.gui.screen();
+        boolean focused = c.isWindowActive();
+        boolean focusedGameplay = focused && screen == null;
         return switch (sessionMode) {
             case OFF -> false;
             case PTT -> focusedGameplay && TALK.isDown();
-            case OPEN -> focusedGameplay || sessionBackgroundOpen && !c.isWindowActive()
-                    && (c.gui.screen() == null || c.gui.screen() instanceof PauseScreen);
+            case OPEN -> (focused && (screen == null || screen instanceof ChatScreen))
+                    || (sessionBackgroundOpen && !focused && (screen == null || screen instanceof PauseScreen));
         };
     }
 
     private static void tick(Minecraft c) {
         while (TALK.consumeClick()) { /* Held state, never a toggle. */ }
         while (MUTE.consumeClick()) if (enabled()) setSelfMuted(!selfMuted);
+        if (LanVoiceAudio.isMicTesting() && !canTest(c)) stopLocalMicTest();
         if (lastLevel != c.level) {
+            stopLocalMicTest();
             lastLevel = c.level;
             stopAudio();
         }
         changeSubscription(enabled() && canUse(c));
         if (!talkHeld(c)) {
             stopCapture();
-            if (!TALK.isDown()) needsRelease = false;
-            else needsRelease = true;
+            // Observe a release in focused gameplay, never while chat owns the key.
+            needsRelease = c.gui.screen() != null || !c.isWindowActive() || TALK.isDown();
             return;
         }
         if (capture != null || (sessionMode == Mode.PTT ? needsRelease : captureError)) return;
