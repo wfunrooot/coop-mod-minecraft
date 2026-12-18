@@ -13,7 +13,6 @@ import java.util.UUID;
 
 /** Server-thread proximity relay. Audio is neither persisted nor sent to non-subscribers. */
 public final class LanVoiceServer {
-    private static final int RADIUS_SQUARED = LanVoicePolicy.RADIUS_BLOCKS * LanVoicePolicy.RADIUS_BLOCKS;
     private static final double MAX_FRAMES_PER_SECOND = 55.0;
     private static final double MAX_BURST = 6.0;
     private static final Map<MinecraftServer, Map<UUID, Session>> SERVERS = new HashMap<>();
@@ -81,8 +80,9 @@ public final class LanVoiceServer {
         if (!speaker.isAlive() || speaker.isSpectator() || sender == null || !sender.enabled || !sender.takeFrame()) return;
         LanVoicePackets.Down packet = null;
         for (var listener : server.getPlayerList().getPlayers()) {
-            if (listener == speaker || !listener.isAlive() || listener.isSpectator()
-                    || listener.level() != speaker.level() || listener.distanceToSqr(speaker) > RADIUS_SQUARED) continue;
+            if (listener == speaker || !listener.isAlive() || listener.isSpectator()) continue;
+            boolean nearby = LanVoicePolicy.nearby(listener.level() == speaker.level(), listener.distanceToSqr(speaker));
+            if (!nearby && !LanVoiceGroups.sameGroup(server, speaker, listener)) continue;
             var receiver = session(server, listener);
             if (receiver == null || !receiver.enabled || !ServerPlayNetworking.canSend(listener, LanVoicePackets.Down.TYPE)) continue;
             if (packet == null) packet = new LanVoicePackets.Down(speaker.getUUID(), audio.audio());

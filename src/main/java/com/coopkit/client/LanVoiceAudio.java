@@ -1,9 +1,8 @@
 package com.coopkit.client;
 
+import com.coopkit.client.voice.VoiceDevices;
 import com.coopkit.voice.LanVoicePolicy;
 import javax.sound.sampled.AudioFormat;
-import javax.sound.sampled.AudioSystem;
-import javax.sound.sampled.DataLine;
 import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.SourceDataLine;
 import javax.sound.sampled.TargetDataLine;
@@ -14,7 +13,53 @@ import java.util.function.Consumer;
 
 /** Dedicated audio workers. Frame queues are short and nothing is written to storage. */
 final class LanVoiceAudio {
-    private static final int[] DEVICE_RATES = {16_000, 48_000, 44_100};
+    static final java.util.List<AudioFormat> FORMATS = java.util.List.of(
+            pcm(16000,1), pcm(48000,1), pcm(48000,2), pcm(44100,1), pcm(44100,2));
+    private static AudioFormat pcm(int rate, int channels) {
+        return new AudioFormat(rate, 16, channels, true, false);
+    }
+
+    private static final java.util.prefs.Preferences PREFS = java.util.prefs.Preferences.userNodeForPackage(LanVoiceAudio.class);
+    private static volatile double volume = Math.clamp(PREFS.getDouble("voice-output-volume", 1), 0, 1);
+    static double outputVolume() { return volume; }
+    static void setOutputVolume(double value) {
+        if (!Double.isFinite(value)) return;
+        volume = Math.clamp(value, 0, 1);
+        PREFS.putDouble("voice-output-volume", volume);
+    }
+
+    private static volatile Capture test;
+    private static volatile boolean testFailed;
+    private static volatile double level;
+    static boolean isMicTesting() { return test != null; }
+    static boolean micTestFailed() { return testFailed; }
+    static double micLevel() { return level; }
+    static synchronized void startMicTest() {
+        stopMicTest();
+        var capture = new Capture();
+        test = capture;
+        capture.start(null, peak -> {
+            synchronized (LanVoiceAudio.class) {
+                if (test == capture) level = peak;
+            }
+        }, () -> {
+            synchronized (LanVoiceAudio.class) {
+                if (test == capture) {
+                    test = null;
+                    level = 0;
+                    testFailed = true;
+                }
+            }
+        });
+    }
+    static synchronized void stopMicTest() {
+        var old = test;
+        test = null;
+        level = 0;
+        testFailed = false;
+        if (old != null) old.stop();
+    }
+
     private static final int FRAME_SAMPLES = LanVoicePolicy.FRAME_SAMPLES;
     private static final int MAX_SPEAKERS = 8;
     private static final int MAX_QUEUE = 4;
@@ -31,20 +76,31 @@ final class LanVoiceAudio {
         boolean recording() { return recording && active; }
 
         void start(Consumer<byte[]> onFrame, Runnable onError) {
+            start(onFrame, null, onError);
+        }
+
+        private void start(Consumer<byte[]> onFrame, java.util.function.DoubleConsumer onLevel, Runnable onError) {
             Thread.ofPlatform().daemon().name("CoopKit voice capture").start(() -> {
                 try {
-                    var input = open(TargetDataLine.class);
+                    var input = VoiceDevices.openInput(FORMATS, 80);
                     line = input;
                     if (!active) return;
                     input.start();
                     recording = true;
                     int samples = (int) input.getFormat().getSampleRate() / 50;
-                    byte[] pcm = new byte[samples * 2];
+                    int channels = input.getFormat().getChannels();
+                    byte[] pcm = new byte[samples * 2 * channels];
                     while (active) {
                         int n = input.read(pcm, 0, pcm.length);
                         if (!active) break;
                         if (n != pcm.length) throw new LineUnavailableException("Incomplete frame");
-                        onFrame.accept(compress(pcm, samples));
+                        if (onFrame != null) onFrame.accept(compress(pcm, samples, channels));
+                        else {
+                            int peak = 0;
+                            for (int i = 0; i < pcm.length; i += 2)
+                                peak = Math.max(peak, Math.abs(readSample(pcm, i)));
+                            onLevel.accept(peak / 32768.0);
+                        }
                     }
                 } catch (Exception e) {
                     if (active) onError.run();
@@ -93,7 +149,7 @@ final class LanVoiceAudio {
         private void run(Runnable onError) {
             boolean failed = false;
             try {
-                var out = open(SourceDataLine.class);
+                var out = VoiceDevices.openOutput(FORMATS, 80);
                 synchronized (this) {
                     line = out;
                     if (closed) return;
@@ -101,7 +157,8 @@ final class LanVoiceAudio {
                 out.start();
                 int samples = (int) out.getFormat().getSampleRate() / 50;
                 int[] mix = new int[FRAME_SAMPLES];
-                byte[] pcm = new byte[samples * 2];
+                int channels = out.getFormat().getChannels();
+                byte[] pcm = new byte[samples * 2 * channels];
                 while (true) {
                     java.util.Arrays.fill(mix, 0);
                     int sources = 0;
@@ -122,7 +179,7 @@ final class LanVoiceAudio {
                         }
                     }
                     if (sources == 0) continue;
-                    toDeviceFrame(mix, sources, pcm, samples);
+                    toDeviceFrame(mix, sources, pcm, samples, channels, volume);
                     out.write(pcm, 0, pcm.length);
                 }
             } catch (Exception e) {
@@ -159,48 +216,44 @@ final class LanVoiceAudio {
         }
     }
 
-    static byte[] compress(byte[] pcm, int count) {
+    private static int readSample(byte[] pcm, int at) {
+        return (short) ((pcm[at] & 255) | ((pcm[at + 1] & 255) << 8));
+    }
+
+    static byte[] compress(byte[] pcm, int count) { return compress(pcm, count, 1); }
+
+    static byte[] compress(byte[] pcm, int count, int channels) {
         byte[] audio = new byte[FRAME_SAMPLES];
         for (int i = 0; i < FRAME_SAMPLES; i++) {
             int from = i * count / FRAME_SAMPLES;
             int to = (i + 1) * count / FRAME_SAMPLES;
             int total = 0;
             for (int p = from; p < to; p++) {
-                total += (short) ((pcm[p * 2] & 255) | ((pcm[p * 2 + 1] & 255) << 8));
+                for (int channel = 0; channel < channels; channel++)
+                    total += readSample(pcm, (p * channels + channel) * 2);
             }
-            audio[i] = LanVoicePolicy.encode((short) (total / (to - from)));
+            audio[i] = LanVoicePolicy.encode((short) (total / ((to - from) * channels)));
         }
         return audio;
     }
 
     static void toDeviceFrame(int[] mix, int sources, byte[] pcm, int count) {
+        toDeviceFrame(mix, sources, pcm, count, 1, 1);
+    }
+
+    static void toDeviceFrame(int[] mix, int sources, byte[] pcm, int count, int channels, double gain) {
         for (int i = 0; i < count; i++) {
             int shift = i * FRAME_SAMPLES;
             int p = shift / count;
             int n = Math.min(FRAME_SAMPLES - 1, p + 1);
             int f = shift % count;
             int sample = (mix[p] * (count - f) + mix[n] * f) / count;
-            sample = Math.clamp(sample / Math.max(1, sources), Short.MIN_VALUE, Short.MAX_VALUE);
-            pcm[i * 2] = (byte) sample;
-            pcm[i * 2 + 1] = (byte) (sample >> 8);
-        }
-    }
-
-    private static <T extends DataLine> T open(Class<T> type) throws LineUnavailableException {
-        for (int rate : DEVICE_RATES) {
-            var format = new AudioFormat(rate, 16, 1, true, false);
-            var info = new DataLine.Info(type, format);
-            T line = null;
-            try {
-                line = type.cast(AudioSystem.getLine(info));
-                int buffer = (rate / 50) * 2 * 4;
-                if (line instanceof TargetDataLine input) input.open(format, buffer);
-                else if (line instanceof SourceDataLine output) output.open(format, buffer);
-                return line;
-            } catch (LineUnavailableException | IllegalArgumentException e) {
-                if (line != null) line.close();
+            sample = Math.clamp((int) Math.round(sample * gain / Math.max(1, sources)), Short.MIN_VALUE, Short.MAX_VALUE);
+            for (int ch = 0; ch < channels; ch++) {
+                int pByte = (i * channels + ch) * 2;
+                pcm[pByte] = (byte) sample;
+                pcm[pByte + 1] = (byte) (sample >> 8);
             }
         }
-        throw new LineUnavailableException("No supported default audio device");
     }
 }

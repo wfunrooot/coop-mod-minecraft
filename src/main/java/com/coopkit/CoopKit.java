@@ -5,6 +5,7 @@ import com.coopkit.map.SharedMapManager;
 import com.coopkit.net.Net;
 import com.coopkit.net.PingServer;
 import com.coopkit.pranks.AnimalSnacks;
+import com.coopkit.voice.LanVoiceGroups;
 import com.coopkit.voice.LanVoicePackets;
 import com.coopkit.voice.LanVoiceServer;
 import com.coopkit.waypoints.WaypointManager;
@@ -23,6 +24,7 @@ public class CoopKit implements ModInitializer {
         PingServer.register();
         LanVoicePackets.registerTypes();
         LanVoiceServer.register();
+        LanVoiceGroups.register();
         CheatManager.register();
         WaypointManager.register();
         SharedMapManager.register();

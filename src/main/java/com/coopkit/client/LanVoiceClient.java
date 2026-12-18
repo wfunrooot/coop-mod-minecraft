@@ -19,7 +19,11 @@ final class LanVoiceClient {
     private static final KeyMapping TALK = new KeyMapping("key.coopkit.voice_talk", InputConstants.KEY_V, Keys.CATEGORY);
     private static final AtomicInteger QUEUED_SENDS = new AtomicInteger();
     private static final long MAX_SEND_AGE = 100_000_000L;
-    private static boolean enabled;
+    enum Mode { OFF, OPEN, PTT }
+    private static Mode sessionMode = Mode.OFF;
+    private static boolean sessionListening;
+    private static boolean selfMuted;
+    private static final KeyMapping MUTE = new KeyMapping("key.coopkit.voice_mute", InputConstants.UNKNOWN.getValue(), Keys.CATEGORY);
     private static boolean subscribed;
     private static boolean needsRelease;
     private static boolean captureError;
@@ -32,6 +36,7 @@ final class LanVoiceClient {
 
     static void register() {
         KeyMappingHelper.registerKeyMapping(TALK);
+        KeyMappingHelper.registerKeyMapping(MUTE);
         ClientPlayNetworking.registerGlobalReceiver(LanVoicePackets.Down.TYPE, (packet, context) -> {
             var c = context.client();
             if (!subscribed || !canUse(c) || lastLevel != c.level
@@ -44,6 +49,10 @@ final class LanVoiceClient {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, c) -> {
             c.execute(() -> {
                 subscribed = false;
+                sessionMode = Mode.OFF;
+                sessionListening = false;
+                selfMuted = false;
+                LanVoiceAudio.stopMicTest();
                 lastLevel = null;
                 stopAudio();
             });
@@ -59,18 +68,46 @@ final class LanVoiceClient {
                 && ClientPlayNetworking.canSend(LanVoicePackets.Up.TYPE);
     }
 
-    static boolean enabled() { return enabled; }
+    static Mode mode() { return sessionMode; }
+    static boolean enabled() { return sessionListening; }
     static void toggle(Minecraft c) {
-        enabled = !enabled;
+        if (!sessionListening && !canUse(c)) return;
+        sessionListening = !sessionListening;
+        if (!sessionListening) {
+            sessionMode = Mode.OFF;
+            stopAudio();
+        }
+        changeSubscription(sessionListening && canUse(c));
+    }
+    static void setMode(Mode mode) {
+        var c = Minecraft.getInstance();
+        if (mode != Mode.OFF && (!canUse(c) || !sessionListening)) return;
+        sessionMode = mode;
+        stopCapture();
+        captureError = false;
         needsRelease = true;
-        if (!enabled) stopAudio();
-        changeSubscription(enabled && canUse(c));
+    }
+    static boolean selfMuted() { return selfMuted; }
+    static void setSelfMuted(boolean muted) {
+        selfMuted = muted;
+        stopCapture();
+        needsRelease = true;
+        if (!muted) captureError = false;
+    }
+    static boolean transmitting() {
+        return capture != null && capture.recording() && talkHeld(Minecraft.getInstance());
+    }
+    static void devicesChanged() { stopAudio(); }
+
+    static Component muteHint() {
+        return MUTE.isUnbound() ? Component.translatable("coopkit.voice.settings.mute_unbound")
+                : Component.translatable("coopkit.voice.settings.mute_bound", MUTE.getTranslatedKeyMessage());
     }
 
     static Component hint() { return TALK.getTranslatedKeyMessage(); }
 
     static void renderIndicator(net.minecraft.client.gui.GuiGraphicsExtractor graphics, Minecraft c) {
-        if (capture != null && capture.recording() && talkHeld(c)) {
+        if (transmitting()) {
             graphics.centeredText(c.font, Component.translatable("coopkit.voice.native.talking"),
                     graphics.guiWidth() / 2, graphics.guiHeight() - 57, 0xFFFFB366);
         }
@@ -78,9 +115,10 @@ final class LanVoiceClient {
 
 
     static Component status(Minecraft c) {
-        String key = !enabled ? "off" : !canUse(c) ? "unavailable"
+        String key = !canUse(c) ? "unavailable" : !enabled() ? "off"
+                : selfMuted ? "self_muted"
                 : captureError ? "mic_error" : playbackError ? "output_error"
-                : capture != null && capture.recording() ? "talking" : "ready";
+                : transmitting() ? "talking" : "ready";
         return Component.translatable("coopkit.voice.native." + key.toLowerCase(Locale.ROOT));
     }
 
@@ -93,23 +131,25 @@ final class LanVoiceClient {
 
     private static boolean talkHeld(Minecraft c) {
         return subscribed && canUse(c) && c.player.isAlive() && !c.player.isSpectator()
-                && c.gui.screen() == null && c.isWindowActive() && TALK.isDown();
+                && !selfMuted && !LanVoiceAudio.isMicTesting() && c.gui.screen() == null && c.isWindowActive()
+                && (sessionMode == Mode.OPEN || sessionMode == Mode.PTT && TALK.isDown());
     }
 
     private static void tick(Minecraft c) {
         while (TALK.consumeClick()) { /* Held state, never a toggle. */ }
+        while (MUTE.consumeClick()) if (enabled()) setSelfMuted(!selfMuted);
         if (lastLevel != c.level) {
             lastLevel = c.level;
             stopAudio();
         }
-        changeSubscription(enabled && canUse(c));
+        changeSubscription(enabled() && canUse(c));
         if (!talkHeld(c)) {
             stopCapture();
             if (!TALK.isDown()) needsRelease = false;
             else needsRelease = true;
             return;
         }
-        if (capture != null || needsRelease) return;
+        if (capture != null || (sessionMode == Mode.PTT ? needsRelease : captureError)) return;
         captureError = false;
         needsRelease = true;
         var started = new LanVoiceAudio.Capture();

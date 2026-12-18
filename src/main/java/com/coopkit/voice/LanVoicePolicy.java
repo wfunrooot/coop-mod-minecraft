@@ -10,6 +10,10 @@ public final class LanVoicePolicy {
     private static final int CLIP = 32635;
     private LanVoicePolicy() {}
 
+    public static boolean nearby(boolean sameDimension, double distanceSquared) {
+        return sameDimension && distanceSquared <= RADIUS_BLOCKS * RADIUS_BLOCKS;
+    }
+
     public static byte encode(short sample) {
         int value = sample;
         int sign = value < 0 ? 0x80 : 0;
