@@ -308,6 +308,7 @@ public class WaypointListScreen extends Screen {
             if (!ClientState.waypoints.equals(seen) || ClientState.teleportAllowed != seenAllowed) cancelDrag();
             rebuild();
         }
+        if (dragId >= 0 && minecraft != null && !minecraft.isWindowActive()) cancelDrag();
         if (dragId < 0 || !dragged) return;
         long now = System.nanoTime();
         updateDwell(now);
@@ -466,9 +467,9 @@ public class WaypointListScreen extends Screen {
         boolean pagingRow = y >= arrows && y < arrows + 20;
         boolean listBody = y >= TOP && y < TOP + perPage * ROW;
         if (page > 0 && ((pagingRow && x >= left && x < left + 20)
-                || (listBody && x >= left - 12 && x < left))) return -1;
+                || (listBody && x >= left - 12 && x < left + 7))) return -1;
         if ((page + 1) * perPage < ordered.size() && ((pagingRow && x >= left + 300 && x < left + 320)
-                || (listBody && x >= left + 320 && x < left + 332))) return 1;
+                || (listBody && x >= left + 313 && x < left + 332))) return 1;
         return 0;
     }
 
