@@ -251,5 +251,10 @@
   "coopkit.hud.layout.voice_nearby": "Рядом",
   "coopkit.hud.layout.voice_mic": "Микрофон",
   "coopkit.hud.layout.opacity": "Видимость: %s%%",
-  "coopkit.hud.layout.hint": "Перетаскивай элементы. Размер меняется за угол или колёсиком."
+  "coopkit.hud.layout.hint": "Перетаскивай элементы. Размер меняется за угол или колёсиком.",
+  "coopkit.voice.audio.sensitivity": "Чувствительность микрофона: %s%%",
+  "coopkit.voice.audio.loopback_start": "Послушать себя (%s с)",
+  "coopkit.voice.audio.loopback_stop": "Остановить прослушивание",
+  "coopkit.voice.audio.headphones": "Надень наушники. Тест тихий, и звук не отправляется другим.",
+  "coopkit.voice.audio.loopback_failed": "Не удалось открыть микрофон или динамики"
 }

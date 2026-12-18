@@ -24,6 +24,7 @@ public final class MapChecks {
         checkPersonalization();
         checkGroups();
         checkVoice();
+        MicSensitivityChecks.main(args);
         System.out.println("CoopKit map checks passed");
     }
 
