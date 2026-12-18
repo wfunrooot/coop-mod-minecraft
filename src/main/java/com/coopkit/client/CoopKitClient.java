@@ -59,7 +59,7 @@ public class CoopKitClient implements ClientModInitializer {
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("coopkit", "hud"), graphics -> {
             Minecraft mc = Minecraft.getInstance();
             WaypointHud.render(graphics, mc.getWindow().getGuiScaledWidth());
-            LanVoiceClient.renderIndicator(graphics, mc);
+            VoiceHud.render(graphics, mc);
             MiniMapHud.render(graphics, mc, graphics.deltaTracker().getGameTimeDeltaPartialTick(false));
         });
 

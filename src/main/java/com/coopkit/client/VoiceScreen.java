@@ -7,7 +7,6 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.AbstractSliderButton;
 import com.coopkit.client.voice.VoiceDevices;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
@@ -83,11 +82,15 @@ final class VoiceScreen extends Screen {
         }
         deviceButton(x, y + 91, half, VoiceDevices.Direction.INPUT);
         deviceButton(x + half + 4, y + 91, half, VoiceDevices.Direction.OUTPUT);
-        addRenderableWidget(new AbstractSliderButton(x, y + 113, w, 20, Component.empty(), LanVoiceAudio.outputVolume()) {
-            { updateMessage(); }
-            @Override protected void updateMessage() { setMessage(tr("volume", (int) Math.round(value * 100))); }
-            @Override protected void applyValue() { LanVoiceAudio.setOutputVolume(value); }
-        });
+        addRenderableWidget(Button.builder(Component.translatable("coopkit.voice.audio.open"),
+                b -> minecraft.gui.setScreen(new VoiceAudioScreen(this)))
+                .bounds(x, y + 113, half, 20).build());
+        var background = addRenderableWidget(Button.builder(tr(LanVoiceClient.backgroundOpen() ? "background_on" : "background_off"), b -> {
+            LanVoiceClient.setBackgroundOpen(!LanVoiceClient.backgroundOpen());
+            rebuildWidgets();
+        }).bounds(x + half + 4, y + 113, half, 20).build());
+        background.active = LanVoiceClient.enabled();
+        background.setTooltip(net.minecraft.client.gui.components.Tooltip.create(tr("background_hint")));
         testButton = addRenderableWidget(Button.builder(testLabel(), b -> {
             if (LanVoiceAudio.isMicTesting()) LanVoiceAudio.stopMicTest();
             else if (!LanVoiceClient.transmitting()) {
@@ -145,7 +148,7 @@ final class VoiceScreen extends Screen {
                 yy += 10;
             }
         } else {
-            var hint = LanVoiceClient.mode() == LanVoiceClient.Mode.OPEN ? tr("open_hint")
+            var hint = LanVoiceClient.mode() == LanVoiceClient.Mode.OPEN ? tr(LanVoiceClient.backgroundOpen() ? "background_hint" : "open_hint")
                     : LanVoiceClient.mode() == LanVoiceClient.Mode.OFF || LanVoiceClient.selfMuted() ? tr("outgoing_only")
                     : Component.translatable("coopkit.voice.native.hint", LanVoiceClient.hint());
             graphics.centeredText(font, font.plainSubstrByWidth(hint.getString(), pw - 18), width / 2, y + 33, UiTheme.TEXT);

@@ -1,6 +1,7 @@
 package com.coopkit.client;
 
 import com.coopkit.voice.LanVoicePackets;
+import com.coopkit.voice.LanVoicePolicy;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -10,9 +11,13 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.network.chat.Component;
 
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 final class LanVoiceClient {
@@ -22,6 +27,10 @@ final class LanVoiceClient {
     enum Mode { OFF, OPEN, PTT }
     private static Mode sessionMode = Mode.OFF;
     private static boolean sessionListening;
+    private static boolean sessionBackgroundOpen;
+    private static final long SPEAK_HOLD_NS = 350_000_000L;
+    private static final HashMap<UUID, Long> remoteSpeech = new HashMap<>();
+    private static long ownSpeechUntil;
     private static boolean selfMuted;
     private static final KeyMapping MUTE = new KeyMapping("key.coopkit.voice_mute", InputConstants.UNKNOWN.getValue(), Keys.CATEGORY);
     private static boolean subscribed;
@@ -41,6 +50,12 @@ final class LanVoiceClient {
             var c = context.client();
             if (!subscribed || !canUse(c) || lastLevel != c.level
                     || !c.player.isAlive() || c.player.isSpectator() || packet.speaker().equals(c.player.getUUID())) return;
+            if (voiced(packet.audio())) {
+                long now = System.nanoTime();
+                remoteSpeech.values().removeIf(until -> until - now <= 0);
+                if (remoteSpeech.size() < 64 || remoteSpeech.containsKey(packet.speaker()))
+                    remoteSpeech.put(packet.speaker(), now + SPEAK_HOLD_NS);
+            }
             var output = playback;
             output.receive(packet.speaker(), packet.audio(), () -> c.execute(() -> {
                 if (playback == output) playbackError = true;
@@ -51,6 +66,7 @@ final class LanVoiceClient {
                 subscribed = false;
                 sessionMode = Mode.OFF;
                 sessionListening = false;
+                sessionBackgroundOpen = false;
                 selfMuted = false;
                 LanVoiceAudio.stopMicTest();
                 lastLevel = null;
@@ -75,6 +91,7 @@ final class LanVoiceClient {
         sessionListening = !sessionListening;
         if (!sessionListening) {
             sessionMode = Mode.OFF;
+            sessionBackgroundOpen = false;
             stopAudio();
         }
         changeSubscription(sessionListening && canUse(c));
@@ -87,6 +104,34 @@ final class LanVoiceClient {
         captureError = false;
         needsRelease = true;
     }
+    static boolean backgroundOpen() { return sessionBackgroundOpen; }
+    static void setBackgroundOpen(boolean allowed) {
+        sessionBackgroundOpen = allowed && enabled() && canUse(Minecraft.getInstance());
+        if (!sessionBackgroundOpen && !Minecraft.getInstance().isWindowActive()) stopCapture();
+    }
+
+    static boolean ownSpeaking() {
+        return transmitting() && ownSpeechUntil - System.nanoTime() > 0;
+    }
+
+    static Set<UUID> speakers() {
+        if (!enabled()) return Set.of();
+        long now = System.nanoTime();
+        remoteSpeech.values().removeIf(until -> until - now <= 0);
+        return Set.copyOf(remoteSpeech.keySet());
+    }
+
+    private static boolean voiced(byte[] frame) {
+        if (frame.length != LanVoicePolicy.FRAME_BYTES) return false;
+        long energy = 0;
+        for (byte sample : frame) {
+            int pcm = LanVoicePolicy.decode(sample);
+            energy += pcm * pcm;
+        }
+        // -38 dBFS RMS, smoothing supplied by the hold timer, never a transmit gate.
+        return energy >= frame.length * 420L * 420L;
+    }
+
     static boolean selfMuted() { return selfMuted; }
     static void setSelfMuted(boolean muted) {
         selfMuted = muted;
@@ -106,14 +151,6 @@ final class LanVoiceClient {
 
     static Component hint() { return TALK.getTranslatedKeyMessage(); }
 
-    static void renderIndicator(net.minecraft.client.gui.GuiGraphicsExtractor graphics, Minecraft c) {
-        if (transmitting()) {
-            graphics.centeredText(c.font, Component.translatable("coopkit.voice.native.talking"),
-                    graphics.guiWidth() / 2, graphics.guiHeight() - 57, 0xFFFFB366);
-        }
-    }
-
-
     static Component status(Minecraft c) {
         String key = !canUse(c) ? "unavailable" : !enabled() ? "off"
                 : selfMuted ? "self_muted"
@@ -130,9 +167,15 @@ final class LanVoiceClient {
     }
 
     private static boolean talkHeld(Minecraft c) {
-        return subscribed && canUse(c) && c.player.isAlive() && !c.player.isSpectator()
-                && !selfMuted && !LanVoiceAudio.isMicTesting() && c.gui.screen() == null && c.isWindowActive()
-                && (sessionMode == Mode.OPEN || sessionMode == Mode.PTT && TALK.isDown());
+        if (!subscribed || !canUse(c) || lastLevel != c.level || !c.player.isAlive()
+                || c.player.isSpectator() || selfMuted || LanVoiceAudio.isMicTesting()) return false;
+        boolean focusedGameplay = c.isWindowActive() && c.gui.screen() == null;
+        return switch (sessionMode) {
+            case OFF -> false;
+            case PTT -> focusedGameplay && TALK.isDown();
+            case OPEN -> focusedGameplay || sessionBackgroundOpen && !c.isWindowActive()
+                    && (c.gui.screen() == null || c.gui.screen() instanceof PauseScreen);
+        };
     }
 
     private static void tick(Minecraft c) {
@@ -162,8 +205,10 @@ final class LanVoiceClient {
             long created = System.nanoTime();
             c.execute(() -> {
                 try {
-                    if (capture == started && System.nanoTime() - created < MAX_SEND_AGE && talkHeld(c))
+                    if (capture == started && System.nanoTime() - created < MAX_SEND_AGE && talkHeld(c)) {
                         ClientPlayNetworking.send(new LanVoicePackets.Up(frame));
+                        if (voiced(frame)) ownSpeechUntil = System.nanoTime() + SPEAK_HOLD_NS;
+                    }
                 } finally { QUEUED_SENDS.decrementAndGet(); }
             });
         }, () -> c.execute(() -> {
@@ -178,11 +223,13 @@ final class LanVoiceClient {
     private static void stopCapture() {
         var old = capture;
         capture = null;
+        ownSpeechUntil = System.nanoTime();
         if (old != null) old.stop();
     }
 
     private static void stopAudio() {
         stopCapture();
+        remoteSpeech.clear();
         playback.close();
         playback = new LanVoiceAudio.Playback();
         captureError = false;

@@ -62,7 +62,7 @@ final class MapSettingsScreen extends Screen {
                     MapOptions.followHeight = value;
                     MapOptions.save();
                 }));
-        addRenderableWidget(Button.builder(Component.translatable("coopkit.map.layout"), b ->
+        addRenderableWidget(Button.builder(Component.translatable("coopkit.hud.layout"), b ->
                         minecraft.gui.setScreen(new MiniMapLayoutScreen(this)))
                 .bounds(right, top + 93, buttonWidth, 20).build());
         addRenderableWidget(CycleButton.onOffBuilder(MapOptions.minimapPings).create(

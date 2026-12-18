@@ -21,6 +21,7 @@ final class MapOptions {
     static boolean followHeight;
     static int scale = 1;
     static int size = 104;
+    static int opacity = 100;
     static double x = 1;
     static double y = 0;
 
@@ -39,6 +40,7 @@ final class MapOptions {
             lastDeath = enabled(config, "lastDeath");
             expand = enabled(config, "expand");
             followHeight = Boolean.parseBoolean(config.getProperty("followHeight", "false"));
+            opacity = (int) number(config, "opacity", 100, 10, 100);
             size = (int) number(config, "size", 104, 48, 256);
             x = number(config, "x", 1, 0, 1);
             y = number(config, "y", 0, 0, 1);
@@ -62,6 +64,7 @@ final class MapOptions {
         config.setProperty("lastDeath", Boolean.toString(lastDeath));
         config.setProperty("expand", Boolean.toString(expand));
         config.setProperty("followHeight", Boolean.toString(followHeight));
+        config.setProperty("opacity", Integer.toString(opacity));
         config.setProperty("size", Integer.toString(size));
         config.setProperty("x", Double.toString(x));
         config.setProperty("y", Double.toString(y));
