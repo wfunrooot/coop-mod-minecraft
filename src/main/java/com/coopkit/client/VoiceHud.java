@@ -31,7 +31,7 @@ final class VoiceHud {
     private record Row(UUID id, String name) {}
 
     static void render(GuiGraphicsExtractor graphics, Minecraft mc) {
-        if (LanVoiceClient.externalInstalled() || mc.options.hideGui
+        if (LanVoiceClient.externalInstalled() || mc.gui.hud.isHidden()
                 || mc.player == null || mc.level == null || mc.getConnection() == null) return;
 
         UUID self = mc.player.getUUID();

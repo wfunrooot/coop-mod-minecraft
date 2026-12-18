@@ -247,9 +247,9 @@
   "coopkit.hud.layout": "Положение интерфейса",
   "coopkit.hud.layout.minimap": "Миникарта",
   "coopkit.hud.layout.compass": "Компас",
-  "coopkit.hud.layout.voice_group": "Голосовая группа",
-  "coopkit.hud.layout.voice_nearby": "Игроки рядом",
+  "coopkit.hud.layout.voice_group": "Группа",
+  "coopkit.hud.layout.voice_nearby": "Рядом",
   "coopkit.hud.layout.voice_mic": "Микрофон",
-  "coopkit.hud.layout.opacity": "Прозрачность: %s%%",
+  "coopkit.hud.layout.opacity": "Видимость: %s%%",
   "coopkit.hud.layout.hint": "Перетаскивай элементы. Размер меняется за угол или колёсиком."
 }
