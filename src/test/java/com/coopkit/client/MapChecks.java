@@ -58,6 +58,20 @@ public final class MapChecks {
         }
         byte[] audio = LanVoiceAudio.compress(source, 960);
         require(audio.length == 320, "48 kHz device frame compresses to 320 bytes");
+        byte[] constant = new byte[640];
+        for (int i = 0; i < constant.length; i += 2) {
+            constant[i] = (byte) 20_000;
+            constant[i + 1] = (byte) (20_000 >> 8);
+        }
+        byte[] gain = LanVoiceAudio.compress(constant, 320, 1, 2);
+        byte[] muted = LanVoiceAudio.compress(constant, 320, 1, 0);
+        require((gain[0] & 255) == 0x80 && (muted[0] & 255) == 0xFF,
+                "Microphone gain clips positive PCM without wrap and zero encodes silence");
+        int[] weighted = new int[320];
+        LanVoiceAudio.mixSpeaker(weighted, gain, 0.5);
+        require(weighted[0] == 16062, "Incoming speaker gain is applied before global playback volume");
+        LanVoiceAudio.mixSpeaker(weighted, gain, 0);
+        require(weighted[0] == 16062, "An individually muted speaker contributes no samples");
         int[] mix = new int[audio.length];
         for (int i = 0; i < audio.length; i++) mix[i] = com.coopkit.voice.LanVoicePolicy.decode(audio[i]);
         byte[] output = new byte[882 * 2];

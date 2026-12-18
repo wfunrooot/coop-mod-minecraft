@@ -23,12 +23,14 @@ final class MapRenderer {
         LocalPlayer self = mc.player;
         if (self == null || mc.level == null) return;
         Identifier dimension = mc.level.dimension().identifier();
-        graphics.fill(view.left(), view.top(), view.right(), view.bottom(), 0xFF0A1014);
+        int alpha = fullscreen ? 255 : Math.round(MapOptions.opacity * 2.55f);
         graphics.enableScissor(view.left(), view.top(), view.right(), view.bottom());
         boolean cave = CaveMap.active();
         if (cave || (dimension.equals(ClientMapState.dimension()) && ClientMapState.size() != 0)) {
             MapTerrainTexture terrain = fullscreen ? FULL_TERRAIN : expanded ? EXPANDED_TERRAIN : HUD_TERRAIN;
-            terrain.render(mc, graphics, view, cave);
+            terrain.render(mc, graphics, view, cave, alpha);
+        } else {
+            graphics.fill(view.left(), view.top(), view.right(), view.bottom(), alpha << 24 | 0x0A1014);
         }
 
         if (!fullscreen) MapEntities.render(graphics, view, mc, partialTick, expanded);

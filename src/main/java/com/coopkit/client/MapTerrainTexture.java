@@ -24,12 +24,13 @@ final class MapTerrainTexture {
     private int stride;
     private long revision = -1;
     private boolean cave;
+    private int alpha;
 
     MapTerrainTexture(String name) {
         this.name = name;
     }
 
-    void render(Minecraft mc, GuiGraphicsExtractor graphics, MapView view, boolean cave) {
+    void render(Minecraft mc, GuiGraphicsExtractor graphics, MapView view, boolean cave, int alpha) {
         int width = view.right() - view.left();
         int height = view.bottom() - view.top();
         int diagonal = (int) Math.ceil(Math.hypot(width, height));
@@ -53,8 +54,9 @@ final class MapTerrainTexture {
             textureView = device.createTextureView(texture);
         }
         long change = cave ? CaveMap.revision() : ClientMapState.revision();
-        if (this.cave != cave || revision != change || x != originX || z != originZ || step != stride) {
-            redraw(pixels, x, z, step, cave);
+        if (this.cave != cave || revision != change || x != originX || z != originZ || step != stride || this.alpha != alpha) {
+            redraw(pixels, x, z, step, cave, alpha);
+            this.alpha = alpha;
             pixels.writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(), texture);
             originX = x;
             originZ = z;
@@ -80,7 +82,7 @@ final class MapTerrainTexture {
         return (pixels + 31) / 32 * 32;
     }
 
-    private static void redraw(NativeImage image, int originX, int originZ, int step, boolean cave) {
+    private static void redraw(NativeImage image, int originX, int originZ, int step, boolean cave, int alpha) {
         for (int row = 0; row < image.getHeight(); row++) {
             int z = originZ + row * step;
             int previousChunk = Integer.MIN_VALUE;
@@ -93,7 +95,8 @@ final class MapTerrainTexture {
                     previousChunk = chunkX;
                 }
                 int abgr = tile == null ? EMPTY : SharedMapChunk.swapRedBlue(tile.color(x & 15, z & 15));
-                image.setPixelABGR(column, row, abgr);
+                if ((abgr >>> 24) == 0) abgr = EMPTY;
+                image.setPixelABGR(column, row, (abgr & 0xFFFFFF) | (alpha << 24));
             }
         }
     }

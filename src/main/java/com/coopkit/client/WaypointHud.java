@@ -27,19 +27,36 @@ public final class WaypointHud {
         if (!ClientState.showHud || player == null || mc.gui.hud.isHidden() || mc.gui.screen() != null) return;
 
         Font font = mc.font;
-        int barW = Math.min(240, screenWidth - 40);
-        int half = barW / 2;
-        int cx = screenWidth / 2;
-        int y = 3;
+        int baseWidth = MiniMapLayoutScreen.COMPASS_WIDTH;
+        int baseHeight = MiniMapLayoutScreen.COMPASS_HEIGHT;
+        var placement = HudLayout.get(HudLayout.Element.COMPASS);
+        var bounds = HudLayout.bounds(HudLayout.Element.COMPASS, screenWidth,
+                mc.getWindow().getGuiScaledHeight(), baseWidth, baseHeight);
+        var pose = g.pose();
+        pose.pushMatrix();
+        try {
+            pose.translate(bounds.left(), bounds.top());
+            float scale = bounds.width() / (float) baseWidth;
+            pose.scale(scale, scale);
+            drawBar(g, mc, player, font, baseWidth, placement.opacity());
+        } finally {
+            pose.popMatrix();
+        }
+    }
 
-        g.fill(cx - half, y, cx + half, y + 12, 0x70000000);
+    private static void drawBar(GuiGraphicsExtractor g, Minecraft mc, LocalPlayer player, Font font,
+                                int barW, int opacity) {
+        int half = barW / 2;
+        int cx = half;
+        int y = 1;
+        g.fill(cx - half, y, cx + half, y + 12, fade(0x70000000, opacity));
         float yaw = Mth.wrapDegrees(player.getYRot());
 
         for (int i = 0; i < CARDINAL.length; i++) {
             float d = Mth.wrapDegrees(CARDINAL_YAW[i] - yaw);
             if (Math.abs(d) < 88F) {
                 int x = cx + (int) (d / 90F * half);
-                g.centeredText(font, CARDINAL[i], x, y + 2, i == 2 ? 0xFFFF5555 : 0xFFFFFFFF);
+                g.centeredText(font, CARDINAL[i], x, y + 2, fade(i == 2 ? 0xFFFF5555 : 0xFFFFFFFF, opacity));
             }
         }
 
@@ -54,7 +71,7 @@ public final class WaypointHud {
             float d = angleTo(player, w.pos().getX() + 0.5, w.pos().getZ() + 0.5, yaw);
             int x = cx + (int) (Math.clamp(d, -89F, 89F) / 90F * half);
             int hw = Math.max(1, Math.round(2 * w.size() / 100F));
-            g.fill(x - hw, y + 1, x + hw, y + 11, (w.alpha() << 24) | w.color());
+            g.fill(x - hw, y + 1, x + hw, y + 11, fade((w.alpha() << 24) | w.color(), opacity));
             if (Math.abs(d) < focusDiff) {
                 focusDiff = Math.abs(d);
                 int dist = (int) Math.sqrt(player.blockPosition().distSqr(w.pos()));
@@ -82,8 +99,8 @@ public final class WaypointHud {
 
                 float d = angleTo(player, px, pz, yaw);
                 int x = cx + (int) (Math.clamp(d, -89F, 89F) / 90F * half);
-                g.fill(x - FACE / 2 - 1, y + 1, x + FACE / 2 + 1, y + 3 + FACE, 0xFFFFFFFF);
-                PlayerFaceExtractor.extractRenderState(g, info.getSkin(), x - FACE / 2, y + 2, FACE);
+                g.fill(x - FACE / 2 - 1, y + 1, x + FACE / 2 + 1, y + 3 + FACE, fade(0xFFFFFFFF, opacity));
+                PlayerFaceExtractor.extractRenderState(g, info.getSkin(), x - FACE / 2, y + 2, FACE, fade(0xFFFFFFFF, opacity));
 
                 if (Math.abs(d) < focusDiff) {
                     focusDiff = Math.abs(d);
@@ -95,11 +112,15 @@ public final class WaypointHud {
             }
         }
 
-        g.fill(cx, y - 1, cx + 1, y + 13, 0xFFFFFFFF);
+        g.fill(cx, y - 1, cx + 1, y + 13, fade(0xFFFFFFFF, opacity));
 
         if (focusText != null) {
-            g.centeredText(font, focusText, cx, y + 16, focusColor);
+            g.centeredText(font, focusText, cx, y + 16, fade(focusColor, opacity));
         }
+    }
+
+    private static int fade(int argb, int opacity) {
+        return (argb & 0xFFFFFF) | (((argb >>> 24) * opacity + 50) / 100 << 24);
     }
 
     private static float angleTo(LocalPlayer player, double tx, double tz, float yaw) {
