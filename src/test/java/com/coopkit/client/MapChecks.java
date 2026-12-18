@@ -65,6 +65,22 @@ public final class MapChecks {
         for (int i = 0; i < output.length; i += 2)
             require((short)((output[i] & 255) | ((output[i + 1] & 255) << 8)) == mix[0],
                     "Device interpolation and PCM byte order");
+        byte[] stereo = new byte[960 * 4];
+        for (int i = 0; i < 960; ++i) {
+            stereo[i * 4] = 0x34;
+            stereo[i * 4 + 1] = 0x12;
+            stereo[i * 4 + 2] = 0x34;
+            stereo[i * 4 + 3] = 0x12;
+        }
+        require(java.util.Arrays.equals(audio, LanVoiceAudio.compress(stereo, 960, 2)), "Equal stereo channels preserve the mono signal");
+        byte[] attenuated = new byte[882 * 4];
+        LanVoiceAudio.toDeviceFrame(mix, 1, attenuated, 882, 2, 0.5);
+        for (int i = 0; i < attenuated.length; i += 2)
+            require((short)((attenuated[i] & 255) | ((attenuated[i + 1] & 255) << 8)) == (int)Math.round(mix[0] * 0.5),
+                    "Gain applies equally to both playback channels");
+        require(com.coopkit.voice.LanVoicePolicy.nearby(true, 48 * 48)
+                && !com.coopkit.voice.LanVoicePolicy.nearby(true, 49 * 49)
+                && !com.coopkit.voice.LanVoicePolicy.nearby(false, 0), "Proximity ends at 48 blocks and requires the same dimension");
         var p = new com.coopkit.voice.LanVoicePackets.Down(UUID.randomUUID(), audio);
         byte encoded = audio[0];
         audio[0] = 0;
