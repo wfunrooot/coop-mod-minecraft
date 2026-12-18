@@ -65,7 +65,9 @@ public class CoopKitClient implements ClientModInitializer {
 
         LevelRenderEvents.BEFORE_GIZMOS.register(WaypointWorldRenderer::render);
 
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
+            var current = client.getConnection();
+            if (current != null && current != handler) return;
             ClientState.reset();
             ClientMapState.clear();
             CaveMap.clear();
@@ -73,6 +75,6 @@ public class CoopKitClient implements ClientModInitializer {
             MapRenderer.clear(client);
             requestedMapDimension = null;
             ClientBhop.reset();
-        });
+        }));
     }
 }
