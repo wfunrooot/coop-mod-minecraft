@@ -104,7 +104,7 @@
   "coopkit.bhop.off": "Bunny hop off",
   "coopkit.animal.legacy": "This item has no saved animal data. Pick up another animal.",
   "coopkit.animal.no_space": "There is not enough room to place this animal.",
-  "coopkit.order.hint": "Drag markers to reorder; drop on arrows to move between pages",
+  "coopkit.order.hint": "Drag a row. Hold at an edge to turn pages.",
   "key.coopkit.map": "Open shared map",
   "key.coopkit.minimap": "Show or hide minimap",
   "coopkit.screen.map": "Shared map",
