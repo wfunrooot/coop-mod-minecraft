@@ -23,7 +23,7 @@ final class MapSettingsScreen extends Screen {
         int buttonWidth = (panelWidth - 20) / 2;
         int left = width / 2 - panelWidth / 2 + 8;
         int right = left + buttonWidth + 4;
-        top = Math.max(4, height / 2 - 84);
+        top = Math.max(4, height / 2 - 49);
 
         addRenderableWidget(CycleButton.onOffBuilder(MapOptions.minimap).create(
                 left, top + 21, buttonWidth, 20, Component.translatable("coopkit.map.option.minimap"), (b, value) -> {
@@ -35,54 +35,26 @@ final class MapSettingsScreen extends Screen {
                     MapOptions.rotate = value;
                     MapOptions.save();
                 }));
-        addRenderableWidget(CycleButton.onOffBuilder(MapOptions.players).create(
-                left, top + 45, buttonWidth, 20, Component.translatable("coopkit.map.option.players"), (b, value) -> {
-                    MapOptions.players = value;
-                    MapOptions.save();
-                }));
-        addRenderableWidget(CycleButton.onOffBuilder(MapOptions.mobs).create(
-                right, top + 45, buttonWidth, 20, Component.translatable("coopkit.map.option.mobs"), (b, value) -> {
-                    MapOptions.mobs = value;
-                    MapOptions.save();
-                }));
-        Component listKey = minecraft.options.keyPlayerList.getTranslatedKeyMessage();
-        addRenderableWidget(CycleButton.onOffBuilder(MapOptions.expand).create(
-                left, top + 69, buttonWidth, 20, Component.translatable("coopkit.map.option.expand", listKey), (b, value) -> {
-                    MapOptions.expand = value;
-                    MapOptions.save();
-                }));
+        addRenderableWidget(Button.builder(Component.translatable("coopkit.hud.layout"), b ->
+                        minecraft.gui.setScreen(new MiniMapLayoutScreen(this)))
+                .bounds(left, top + 45, buttonWidth, 20).build());
         addRenderableWidget(CycleButton.<Integer>builder(value -> Component.literal(value + ":1"), MapOptions.scale)
                 .withValues(1, 2, 3)
-                .create(right, top + 69, buttonWidth, 20, Component.translatable("coopkit.map.option.scale"), (b, value) -> {
+                .create(right, top + 45, buttonWidth, 20, Component.translatable("coopkit.map.option.scale"), (b, value) -> {
                     MapOptions.scale = value;
                     MapOptions.save();
                 }));
-        addRenderableWidget(CycleButton.onOffBuilder(MapOptions.followHeight).create(
-                left, top + 93, buttonWidth, 20, Component.translatable("coopkit.map.follow_height"), (b, value) -> {
-                    MapOptions.followHeight = value;
-                    MapOptions.save();
-                }));
-        addRenderableWidget(Button.builder(Component.translatable("coopkit.hud.layout"), b ->
-                        minecraft.gui.setScreen(new MiniMapLayoutScreen(this)))
-                .bounds(right, top + 93, buttonWidth, 20).build());
-        addRenderableWidget(CycleButton.onOffBuilder(MapOptions.minimapPings).create(
-                left, top + 117, buttonWidth, 20, Component.translatable("coopkit.map.option.minimap_pings"), (b, value) -> {
-                    MapOptions.minimapPings = value;
-                    MapOptions.save();
-                }));
-        addRenderableWidget(CycleButton.onOffBuilder(MapOptions.lastDeath).create(
-                right, top + 117, buttonWidth, 20, Component.translatable("coopkit.map.last_death"), (b, value) -> {
-                    MapOptions.lastDeath = value;
-                    MapOptions.save();
-                }));
+        addRenderableWidget(Button.builder(Component.translatable("coopkit.map.settings.advanced"), b ->
+                        minecraft.gui.setScreen(new AdvancedMapSettingsScreen(this)))
+                .bounds(left, top + 69, buttonWidth, 20).build());
         addRenderableWidget(Button.builder(CommonComponents.GUI_BACK, b -> onClose())
-                .bounds(right, top + 141, buttonWidth, 20).build());
+                .bounds(right, top + 69, buttonWidth, 20).build());
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics) {
         int left = width / 2 - panelWidth / 2;
-        UiTheme.frame(graphics, left, top, left + panelWidth, top + 171);
+        UiTheme.frame(graphics, left, top, left + panelWidth, top + 98);
         graphics.centeredText(font, title, width / 2, top + 7, UiTheme.TEXT);
         super.extractRenderState(graphics);
     }

@@ -28,7 +28,13 @@ public class WaypointListScreen extends Screen {
     private List<Waypoint> ordered = List.of();
     private List<Waypoint> seen;
     private int dragId = -1;
-    private boolean dragged = false;
+    private boolean dragged;
+    private net.minecraft.client.input.MouseButtonEvent press;
+    private boolean pressDouble;
+    private double dragX, dragY;
+    private int edgeDirection;
+    private long turnAt;
+    private static final long PAGE_DWELL_NANOS = 650_000_000L;
     private boolean seenAllowed;
     private EditBox search;
     private String query = "";
@@ -84,8 +90,7 @@ public class WaypointListScreen extends Screen {
         tab = next;
         visibility = Visibility.ALL;
         page = 0;
-        dragId = -1;
-        dragged = false;
+        cancelDrag();
         query = "";
         search.setValue("");
         rebuild();
@@ -107,6 +112,7 @@ public class WaypointListScreen extends Screen {
 
     @Override
     protected void init() {
+        cancelDrag();
         search = new EditBox(this.font, left(), 59, groupId != null || tab == Tab.ALL ? 202 : 320, 20, Component.translatable("coopkit.list.search"));
         search.setMaxLength(64);
         search.setHint(Component.translatable("coopkit.list.search"));
@@ -115,7 +121,7 @@ public class WaypointListScreen extends Screen {
             if (value.equals(query)) return;
             query = value;
             page = 0;
-            dragId = -1;
+            cancelDrag();
             rebuild();
         });
         buildWidgets();
@@ -156,7 +162,7 @@ public class WaypointListScreen extends Screen {
                 addRenderableWidget(Button.builder(Component.translatable(visibility.key), b -> {
                     visibility = visibility.next();
                     page = 0;
-                    dragId = -1;
+                    cancelDrag();
                     rebuild();
                 }).bounds(left + 206, 59, 114, 20).build());
             }
@@ -299,8 +305,17 @@ public class WaypointListScreen extends Screen {
     @Override
     public void update(net.minecraft.client.DeltaTracker deltaTracker) {
         if (ClientState.waypoints != seen || ClientState.teleportAllowed != seenAllowed) {
-            dragId = -1;
+            if (!ClientState.waypoints.equals(seen) || ClientState.teleportAllowed != seenAllowed) cancelDrag();
             rebuild();
+        }
+        if (dragId >= 0 && minecraft != null && !minecraft.isWindowActive()) cancelDrag();
+        if (dragId < 0 || !dragged) return;
+        long now = System.nanoTime();
+        updateDwell(now);
+        if (edgeDirection != 0 && now - turnAt >= 0) {
+            page += edgeDirection;
+            turnAt = now + PAGE_DWELL_NANOS;
+            rebuild(); // Keep the original waypoint ID throughout page turns.
         }
     }
 
@@ -338,7 +353,11 @@ public class WaypointListScreen extends Screen {
             int y = TOP + i * ROW;
             boolean hidden = HiddenWaypoints.isHidden(w.id());
             int nameColor = hidden ? 0xFF777777 : 0xFFFFFFFF;
-            if (dragId == w.id()) g.fill(left - 3, y - 1, left + 80, y + 21, 0x6655AAFF);
+            if (dragId == w.id()) g.fill(left - 3, y - 1, left + 80, y + 21, 0x4455AAFF);
+            if (dragged && rowAt(dragX, dragY) == i && dragId != w.id()) {
+                int line = orderedIndex(dragId) < page * perPage + i ? y + ROW - 2 : y;
+                g.fill(left, line, left + 81, line + 2, UiTheme.ACCENT);
+            }
             g.fill(left, y + 5, left + 10, y + 15, (hidden ? 0x66000000 : 0xFF000000) | w.color());
             g.text(this.font, this.font.plainSubstrByWidth(w.name(), 66), left + 14, y + 1, nameColor);
 
@@ -353,60 +372,127 @@ public class WaypointListScreen extends Screen {
             g.text(this.font, this.font.plainSubstrByWidth(where + " · " + w.owner(), 66),
                     left + 14, y + 11, 0xFF999999);
         }
+        if (dragged && rowAt(dragX, dragY) < 0 && dropAt(dragX, dragY) >= 0) {
+            int line = TOP + shown.size() * ROW;
+            g.fill(left, line, left + 81, line + 2, UiTheme.ACCENT);
+        }
         super.extractRenderState(g);
+        if (dragged) {
+            int from = orderedIndex(dragId);
+            if (from >= 0) {
+                String name = font.plainSubstrByWidth(ordered.get(from).name(), 112);
+                int x = Math.clamp((int) dragX + 8, 2, Math.max(2, width - font.width(name) - 8));
+                int y = Math.clamp((int) dragY - 5, 2, Math.max(2, height - 12));
+                g.fill(x - 2, y - 2, x + font.width(name) + 3, y + 10, 0xE0263644);
+                g.text(font, name, x, y, UiTheme.TEXT, false);
+            }
+        }
     }
 
     @Override
     public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
-        double mouseX = event.x(), mouseY = event.y();
-        if (event.isLeftMouse() && !filtered() && mouseX >= left() && mouseX < left() + 82) {
-            int row = (int) ((mouseY - TOP) / ROW);
-            if (row >= 0 && row < shown.size() && mouseY >= TOP && mouseY < TOP + shown.size() * ROW) {
-                dragId = shown.get(row).id();
-                dragged = false;
-                return true;
-            }
+        if (dragId >= 0) return true;
+        int row = event.isLeftMouse() && !filtered() ? rowAt(event.x(), event.y()) : -1;
+        if (row >= 0) {
+            dragId = shown.get(row).id();
+            press = event;
+            pressDouble = doubleClick;
+            dragX = event.x();
+            dragY = event.y();
+            return true;
         }
         return super.mouseClicked(event, doubleClick);
     }
 
     @Override
-    public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent event, double dragX, double dragY) {
+    public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent event, double dx, double dy) {
         if (event.isLeftMouse() && dragId >= 0) {
-            dragged = true;
+            dragX = event.x();
+            dragY = event.y();
+            if (moved(dragX, dragY)) dragged = true;
+            if (dragged) updateDwell(System.nanoTime());
             return true;
         }
-        return super.mouseDragged(event, dragX, dragY);
+        return super.mouseDragged(event, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent event) {
-        double mouseX = event.x(), mouseY = event.y();
-        if (event.isLeftMouse() && dragId >= 0) {
-            if (dragged) {
-                int row = (int) ((mouseY - TOP) / ROW);
-                if (mouseY >= TOP && mouseX >= left() && mouseX < left() + 82 && row >= 0 && row < shown.size()) {
-                    Waypoint target = shown.get(row);
-                    int targetIndex = ordered.indexOf(target);
-                    WaypointOrder.moveToIndex(seen, dragId, targetIndex);
-                    rebuild();
-                } else if (mouseY >= TOP + perPage * ROW + 4 && mouseY <= TOP + perPage * ROW + 28) {
-                    if (mouseX >= left() && mouseX <= left() + 22 && page > 0) {
-                        WaypointOrder.moveToIndex(seen, dragId, Math.max(0, (page - 1) * perPage));
-                        page--;
-                        rebuild();
-                    } else if (mouseX >= left() + 298 && mouseX <= left() + 322 && (page + 1) * perPage < ordered.size()) {
-                        WaypointOrder.moveToIndex(seen, dragId, Math.min(ordered.size() - 1, (page + 1) * perPage));
-                        page++;
-                        rebuild();
-                    }
-                }
-            }
-            dragId = -1;
-            dragged = false;
-            return true;
+        if (!event.isLeftMouse() || dragId < 0) return super.mouseReleased(event);
+        int id = dragId;
+        boolean valid = !filtered() && ClientState.waypoints.equals(seen)
+                && ClientState.teleportAllowed == seenAllowed;
+        boolean reorder = dragged || moved(event.x(), event.y());
+        int target = valid && reorder ? dropAt(event.x(), event.y()) : -1;
+        var pressed = press;
+        boolean wasDouble = pressDouble;
+        boolean click = valid && !reorder && rowAt(event.x(), event.y()) == rowAt(pressed.x(), pressed.y());
+        cancelDrag();
+        if (target >= 0 && target != orderedIndex(id)) {
+            WaypointOrder.moveToIndex(seen, id, target);
+            rebuild();
+        } else if (click) {
+            // Buttons activate on press, so replay only a completed click, never a drag.
+            super.mouseClicked(pressed, wasDouble);
+            if (minecraft != null && minecraft.gui.screen() == this) super.mouseReleased(event);
         }
-        return super.mouseReleased(event);
+        return true;
+    }
+
+    private boolean moved(double x, double y) {
+        return press != null && (Math.abs(x - press.x()) >= 3 || Math.abs(y - press.y()) >= 3);
+    }
+
+    private int rowAt(double x, double y) {
+        if (x < left() || x >= left() + 320 || y < TOP || y >= TOP + shown.size() * ROW) return -1;
+        return (int) ((y - TOP) / ROW);
+    }
+
+    private int dropAt(double x, double y) {
+        int row = rowAt(x, y);
+        if (row >= 0) return page * perPage + row;
+        if ((page + 1) * perPage >= ordered.size() && x >= left() && x < left() + 320
+                && y >= TOP + shown.size() * ROW && y < TOP + perPage * ROW) return ordered.size() - 1;
+        return -1;
+    }
+
+    private int orderedIndex(int id) {
+        for (int i = 0; i < ordered.size(); i++) if (ordered.get(i).id() == id) return i;
+        return -1;
+    }
+
+    private int edgeAt(double x, double y) {
+        int left = left();
+        int arrows = TOP + perPage * ROW + 6;
+        boolean pagingRow = y >= arrows && y < arrows + 20;
+        boolean listBody = y >= TOP && y < TOP + perPage * ROW;
+        if (page > 0 && ((pagingRow && x >= left && x < left + 20)
+                || (listBody && x >= left - 12 && x < left + 7))) return -1;
+        if ((page + 1) * perPage < ordered.size() && ((pagingRow && x >= left + 300 && x < left + 320)
+                || (listBody && x >= left + 313 && x < left + 332))) return 1;
+        return 0;
+    }
+
+    private void updateDwell(long now) {
+        int edge = edgeAt(dragX, dragY);
+        if (edge != edgeDirection) {
+            edgeDirection = edge;
+            turnAt = now + PAGE_DWELL_NANOS;
+        }
+    }
+
+    private void cancelDrag() {
+        dragId = -1;
+        dragged = false;
+        press = null;
+        edgeDirection = 0;
+        turnAt = 0;
+    }
+
+    @Override
+    public void removed() {
+        cancelDrag();
+        super.removed();
     }
 
     @Override

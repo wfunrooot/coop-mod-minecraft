@@ -104,7 +104,7 @@
   "coopkit.bhop.off": "Бхоп выключен",
   "coopkit.animal.legacy": "Данные этого животного не сохранились. Подбери новое животное.",
   "coopkit.animal.no_space": "Здесь не хватает места, чтобы поставить животное.",
-  "coopkit.order.hint": "Перетаскивайте метки мышью; стрелки переносят на соседнюю страницу",
+  "coopkit.order.hint": "Тяни строку. У края листается страница.",
   "key.coopkit.map": "Открыть общую карту",
   "key.coopkit.minimap": "Показать или скрыть миникарту",
   "coopkit.screen.map": "Общая карта",
@@ -238,7 +238,7 @@
   "coopkit.voice.hud.title": "Связь",
   "coopkit.voice.hud.group": "Группа",
   "coopkit.voice.hud.nearby": "Рядом",
-  "coopkit.voice.audio.open": "Уровни звука",
+  "coopkit.voice.audio.open": "Звук и устройства",
   "coopkit.voice.audio.title": "Громкость голосового чата",
   "coopkit.voice.audio.mic": "Усиление микрофона: %s%%",
   "coopkit.voice.audio.global": "Общая громкость голоса: %s%%",
@@ -256,5 +256,7 @@
   "coopkit.voice.audio.loopback_start": "Послушать себя (%s с)",
   "coopkit.voice.audio.loopback_stop": "Остановить прослушивание",
   "coopkit.voice.audio.headphones": "Надень наушники. Тест тихий, и звук не отправляется другим.",
-  "coopkit.voice.audio.loopback_failed": "Не удалось открыть микрофон или динамики"
+  "coopkit.voice.audio.loopback_failed": "Не удалось открыть микрофон или динамики",
+  "coopkit.map.settings.advanced": "Дополнительно",
+  "coopkit.voice.settings.hud_layout": "Раскладка HUD"
 }
