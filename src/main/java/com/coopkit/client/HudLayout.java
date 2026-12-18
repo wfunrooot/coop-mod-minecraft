@@ -26,9 +26,9 @@ final class HudLayout {
     static Placement defaults(Element element) {
         return switch (element) {
             case COMPASS -> new Placement(.5, 0, 100, 100);
-            case VOICE_GROUP -> new Placement(.98, .24, 100, 100);
-            case VOICE_NEARBY -> new Placement(.02, .24, 100, 100);
-            case VOICE_MIC -> new Placement(.5, .82, 100, 100);
+            case VOICE_GROUP -> new Placement(.02, .10, 100, 100);
+            case VOICE_NEARBY -> new Placement(.98, .82, 100, 100);
+            case VOICE_MIC -> new Placement(.5, .20, 100, 100);
         };
     }
 
