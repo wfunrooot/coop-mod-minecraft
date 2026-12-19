@@ -65,6 +65,16 @@ final class LanVoiceAudio {
     static boolean isLoopback() { return test != null && testPlayback != null; }
     static boolean micTestFailed() { return testFailed; }
     static double micLevel() { return level; }
+    static double micGateLevel() {
+        var current = test;
+        return current == null ? 0 : current.gateLevel;
+    }
+    static boolean isMicGateOpen() {
+        var current = test;
+        return current != null && current.recording()
+                && (MicNoiseGate.value() == 0 || current.gateOpen);
+    }
+
 
     static synchronized void startMicTest() { startTest(false); }
     static synchronized void startLoopback() { startTest(true); }
@@ -118,6 +128,8 @@ final class LanVoiceAudio {
         private volatile boolean active = true;
         private volatile boolean recording;
         private volatile TargetDataLine line;
+        private volatile double gateLevel;
+        private volatile boolean gateOpen;
 
         boolean recording() { return recording && active; }
 
@@ -138,13 +150,28 @@ final class LanVoiceAudio {
                     byte[] pcm = new byte[samples * 2 * channels];
                     var processor = new MicSensitivity.Processor();
                     short[] frame = new short[FRAME_SAMPLES];
+                    var gate = new MicNoiseGate.Processor(FRAME_SAMPLES);
+                    short[] raw = new short[FRAME_SAMPLES];
                     while (active) {
                         int n = input.read(pcm, 0, pcm.length);
                         if (!active) break;
                         if (n != pcm.length) throw new LineUnavailableException("Incomplete frame");
-                        toCaptureFrame(pcm, samples, channels, micGain, frame);
+                        double threshold = MicNoiseGate.threshold();
+                        double gain = micGain;
+                        toCaptureFrame(pcm, samples, channels, gain, frame);
+                        double rms = 0;
+                        if (threshold > 0 || onLevel != null) {
+                            if (gain == 1) rms = MicNoiseGate.rms(frame);
+                            else {
+                                toCaptureFrame(pcm, samples, channels, 1, raw);
+                                rms = MicNoiseGate.rms(raw);
+                            }
+                        }
+                        gateLevel = rms;
                         processor.apply(frame);
-                        if (onFrame != null) onFrame.accept(encodeFrame(frame));
+                        short[] gated = gate.apply(frame, rms, threshold);
+                        gateOpen = gate.open();
+                        if (onFrame != null) onFrame.accept(encodeFrame(gated));
                         if (onLevel != null) {
                             int peak = 0;
                             for (short sample : frame) peak = Math.max(peak, Math.abs((int) sample));

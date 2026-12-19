@@ -38,7 +38,7 @@ final class VoiceAudioScreen extends Screen {
         LanVoiceClient.stopLocalMicTest();
         super.removed();
     }
-    private int top() { return Math.max(3, (height - 236) / 2); }
+    private int top() { return Math.max(3, (height - 223) / 2); }
     private Component loopbackLabel() {
         return tr(LanVoiceAudio.isLoopback() ? "loopback_stop" : "loopback_start",
                 LanVoiceAudio.LOOPBACK_SECONDS);
@@ -51,31 +51,34 @@ final class VoiceAudioScreen extends Screen {
         selectedPlayer = selected == null ? null : selected.getProfile().id();
         int w = Math.min(290, width - 18), x = (width - w) / 2, y = top();
         int half = (w - 4) / 2;
-        deviceButton(x, y + 24, half, VoiceDevices.Direction.INPUT);
-        deviceButton(x + half + 4, y + 24, w - half - 4, VoiceDevices.Direction.OUTPUT);
-        addSlider(x, y + 46, w, LanVoiceAudio.micGain() / 2,
+        deviceButton(x, y + 19, half, VoiceDevices.Direction.INPUT);
+        deviceButton(x + half + 4, y + 19, w - half - 4, VoiceDevices.Direction.OUTPUT);
+        addSlider(x, y + 40, w, LanVoiceAudio.micGain() / 2,
                 v -> tr("mic", percent(v * 2)), v -> LanVoiceAudio.setMicGain(v * 2));
-        addSlider(x, y + 70, w, LanVoiceAudio.outputVolume(),
+        addSlider(x, y + 61, w, LanVoiceAudio.outputVolume(),
                 v -> tr("global", percent(v)), LanVoiceAudio::setOutputVolume);
         if (selected != null) {
             UUID id = selectedPlayer;
-            addSlider(x + 24, y + 99, w - 48, LanVoiceAudio.playerVolume(id),
+            addSlider(x + 24, y + 82, w - 48, LanVoiceAudio.playerVolume(id),
                     v -> tr("player", selected.getProfile().name(), percent(v)),
                     v -> LanVoiceAudio.setPlayerVolume(id, v));
             addRenderableWidget(Button.builder(Component.literal("<"), b -> cycle(-1))
-                    .bounds(x, y + 99, 20, 20).build()).active = players.size() > 1;
+                    .bounds(x, y + 82, 20, 20).build()).active = players.size() > 1;
             addRenderableWidget(Button.builder(Component.literal(">"), b -> cycle(1))
-                    .bounds(x + w - 20, y + 99, 20, 20).build()).active = players.size() > 1;
+                    .bounds(x + w - 20, y + 82, 20, 20).build()).active = players.size() > 1;
         }
-        addSlider(x, y + 123, w, MicSensitivity.value(),
+        addSlider(x, y + 103, w, MicNoiseGate.value(),
+                v -> v == 0 ? tr("gate_off") : tr("gate", Math.max(1, percent(v))), MicNoiseGate::setValue)
+                .setTooltip(Tooltip.create(tr("gate_hint")));
+        addSlider(x, y + 124, w, MicSensitivity.value(),
                 v -> tr("sensitivity", percent(v)), MicSensitivity::setValue);
         loopback = addRenderableWidget(Button.builder(loopbackLabel(), b -> {
             if (LanVoiceAudio.isLoopback()) LanVoiceClient.stopLocalMicTest();
             else LanVoiceClient.startLocalMicTest();
             b.setMessage(loopbackLabel());
-        }).bounds(x, y + 171, w, 20).build());
+        }).bounds(x, y + 167, w, 20).build());
         addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> onClose())
-                .bounds(width / 2 - 54, y + 210, 108, 20).build());
+                .bounds(width / 2 - 54, y + 198, 108, 20).build());
     }
 
     @Override public void tick() {
@@ -125,34 +128,46 @@ final class VoiceAudioScreen extends Screen {
 
     private void rebuild() { clearWidgets(); init(); }
 
-    private void addSlider(int x, int y, int w, double initial, DoubleFunction<Component> label,
+    private AbstractSliderButton addSlider(int x, int y, int w, double initial, DoubleFunction<Component> label,
                            DoubleConsumer apply) {
         var slider = new AbstractSliderButton(x, y, w, 20, label.apply(initial), initial) {
             @Override protected void updateMessage() { setMessage(label.apply(value)); }
             @Override protected void applyValue() { apply.accept(value); }
         };
-        addRenderableWidget(slider);
+        return addRenderableWidget(slider);
     }
 
     private static int percent(double value) { return (int) Math.round(value * 100); }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
         int panel = Math.min(306, width - 8), left = (width - panel) / 2, y = top();
-        UiTheme.frame(graphics, left, y, left + panel, y + 235);
+        UiTheme.frame(graphics, left, y, left + panel, y + 222);
         graphics.centeredText(font, title, width / 2, y + 9, UiTheme.TEXT);
-        if (selectedPlayer == null) graphics.centeredText(font, tr("none"), width / 2, y + 105, UiTheme.TEXT);
-        int lineY = y + 148;
+        if (selectedPlayer == null) graphics.centeredText(font, tr("none"), width / 2, y + 88, UiTheme.TEXT);
+        int lineY = y + 146;
         for (var line : font.split(tr("headphones"), panel - 18)) {
-            if (lineY > y + 158) break;
+            if (lineY > y + 156) break;
             graphics.text(font, line, left + 9, lineY, UiTheme.TEXT, false);
             lineY += 10;
         }
         if (LanVoiceAudio.isLoopback()) {
             int meter = panel - 18;
-            graphics.fill(left + 9, y + 196, left + 9 + meter, y + 202, 0xFF202933);
-            graphics.fill(left + 9, y + 196, left + 9 + (int)(meter * LanVoiceAudio.micLevel()), y + 202, 0xFF66DCF5);
+            int x = left + 9;
+            boolean gateEnabled = MicNoiseGate.value() > 0;
+            double level = gateEnabled
+                    ? Math.clamp(LanVoiceAudio.micGateLevel() / MicNoiseGate.MAX_THRESHOLD, 0, 1)
+                    : Math.clamp(LanVoiceAudio.micLevel(), 0, 1);
+            boolean closed = gateEnabled && !LanVoiceAudio.isMicGateOpen();
+            int color = !gateEnabled ? 0xFF66DCF5 : closed ? 0xFFFFBD68 : 0xFF79E891;
+            graphics.fill(x, y + 190, x + meter, y + 196, closed ? 0xFF493321 : 0xFF202933);
+            graphics.fill(x, y + 190, x + (int)(meter * level), y + 196, color);
+            if (gateEnabled) {
+                int threshold = x + Math.clamp((int)Math.round(meter * MicNoiseGate.threshold()
+                        / MicNoiseGate.MAX_THRESHOLD), 0, meter - 1);
+                graphics.fill(threshold, y + 189, threshold + 1, y + 197, 0xFFF4F4F4);
+            }
         } else if (LanVoiceAudio.micTestFailed()) {
-            graphics.centeredText(font, tr("loopback_failed"), width / 2, y + 197, UiTheme.TEXT);
+            graphics.centeredText(font, tr("loopback_failed"), width / 2, y + 189, UiTheme.TEXT);
         }
         super.extractRenderState(graphics);
     }

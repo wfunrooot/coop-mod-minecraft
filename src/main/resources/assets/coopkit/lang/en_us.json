@@ -258,5 +258,8 @@
   "coopkit.voice.audio.headphones": "Use headphones. This test plays quietly and stays on your computer.",
   "coopkit.voice.audio.loopback_failed": "Could not open the mic or speaker",
   "coopkit.map.settings.advanced": "Advanced options",
-  "coopkit.voice.settings.hud_layout": "HUD layout"
+  "coopkit.voice.settings.hud_layout": "HUD layout",
+  "coopkit.voice.audio.gate": "Noise gate: %s%%",
+  "coopkit.voice.audio.gate_off": "Noise gate: Off",
+  "coopkit.voice.audio.gate_hint": "Mutes quiet pauses, not noise under speech. Tune with the microphone test."
 }
