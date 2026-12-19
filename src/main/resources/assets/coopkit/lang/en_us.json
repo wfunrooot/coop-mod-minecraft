@@ -261,5 +261,8 @@
   "coopkit.voice.settings.hud_layout": "HUD layout",
   "coopkit.voice.audio.gate": "Noise gate: %s%%",
   "coopkit.voice.audio.gate_off": "Noise gate: Off",
-  "coopkit.voice.audio.gate_hint": "Mutes quiet pauses, not noise under speech. Tune with the microphone test."
+  "coopkit.voice.audio.gate_hint": "Mutes quiet pauses, not noise under speech. Tune with the microphone test.",
+  "coopkit.voice.audio.denoise_on": "Noise reduction: On",
+  "coopkit.voice.audio.denoise_off": "Noise reduction: Off",
+  "coopkit.voice.audio.denoise_hint": "Reduces steady background noise while you speak. Sudden sounds such as key clicks may still be heard."
 }

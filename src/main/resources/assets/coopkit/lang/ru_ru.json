@@ -261,5 +261,8 @@
   "coopkit.voice.settings.hud_layout": "Раскладка HUD",
   "coopkit.voice.audio.gate": "Шумовой порог: %s%%",
   "coopkit.voice.audio.gate_off": "Шумовой порог: выкл.",
-  "coopkit.voice.audio.gate_hint": "Убирает тихий шум в паузах, а не поверх речи. Настрой по тесту микрофона."
+  "coopkit.voice.audio.gate_hint": "Убирает тихий шум в паузах, а не поверх речи. Настрой по тесту микрофона.",
+  "coopkit.voice.audio.denoise_on": "Шумоподавление: вкл.",
+  "coopkit.voice.audio.denoise_off": "Шумоподавление: выкл.",
+  "coopkit.voice.audio.denoise_hint": "Уменьшает постоянный фоновый шум во время речи. Резкие звуки, например щелчки клавиш, могут остаться."
 }

@@ -149,25 +149,23 @@ final class LanVoiceAudio {
                     int channels = input.getFormat().getChannels();
                     byte[] pcm = new byte[samples * 2 * channels];
                     var processor = new MicSensitivity.Processor();
+                    var denoiser = new MicDenoise.Processor();
                     short[] frame = new short[FRAME_SAMPLES];
                     var gate = new MicNoiseGate.Processor(FRAME_SAMPLES);
-                    short[] raw = new short[FRAME_SAMPLES];
                     while (active) {
                         int n = input.read(pcm, 0, pcm.length);
                         if (!active) break;
                         if (n != pcm.length) throw new LineUnavailableException("Incomplete frame");
                         double threshold = MicNoiseGate.threshold();
                         double gain = micGain;
-                        toCaptureFrame(pcm, samples, channels, gain, frame);
-                        double rms = 0;
-                        if (threshold > 0 || onLevel != null) {
-                            if (gain == 1) rms = MicNoiseGate.rms(frame);
-                            else {
-                                toCaptureFrame(pcm, samples, channels, 1, raw);
-                                rms = MicNoiseGate.rms(raw);
-                            }
-                        }
+                        toCaptureFrame(pcm, samples, channels, 1, frame);
+                        double rms = threshold > 0 || onLevel != null ? MicNoiseGate.rms(frame) : 0;
                         gateLevel = rms;
+                        // Shared capture path: live frames and the local preview use the same DSP.
+                        denoiser.apply(frame);
+                        if (gain != 1) {
+                            for (int i = 0; i < frame.length; i++) frame[i] = scaleSample(frame[i], gain);
+                        }
                         processor.apply(frame);
                         short[] gated = gate.apply(frame, rms, threshold);
                         gateOpen = gate.open();
