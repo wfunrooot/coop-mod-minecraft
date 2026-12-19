@@ -67,9 +67,14 @@ final class VoiceAudioScreen extends Screen {
             addRenderableWidget(Button.builder(Component.literal(">"), b -> cycle(1))
                     .bounds(x + w - 20, y + 82, 20, 20).build()).active = players.size() > 1;
         }
-        addSlider(x, y + 103, w, MicNoiseGate.value(),
+        addSlider(x, y + 103, half, MicNoiseGate.value(),
                 v -> v == 0 ? tr("gate_off") : tr("gate", Math.max(1, percent(v))), MicNoiseGate::setValue)
                 .setTooltip(Tooltip.create(tr("gate_hint")));
+        var denoise = addRenderableWidget(Button.builder(denoiseLabel(), b -> {
+            MicDenoise.setEnabled(!MicDenoise.enabled());
+            b.setMessage(denoiseLabel());
+        }).bounds(x + half + 4, y + 103, w - half - 4, 20).build());
+        denoise.setTooltip(Tooltip.create(tr("denoise_hint")));
         addSlider(x, y + 124, w, MicSensitivity.value(),
                 v -> tr("sensitivity", percent(v)), MicSensitivity::setValue);
         loopback = addRenderableWidget(Button.builder(loopbackLabel(), b -> {
@@ -135,6 +140,10 @@ final class VoiceAudioScreen extends Screen {
             @Override protected void applyValue() { apply.accept(value); }
         };
         return addRenderableWidget(slider);
+    }
+
+    private static Component denoiseLabel() {
+        return tr(MicDenoise.enabled() ? "denoise_on" : "denoise_off");
     }
 
     private static int percent(double value) { return (int) Math.round(value * 100); }
