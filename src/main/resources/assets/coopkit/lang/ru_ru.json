@@ -258,5 +258,8 @@
   "coopkit.voice.audio.headphones": "Надень наушники. Тест тихий, и звук не отправляется другим.",
   "coopkit.voice.audio.loopback_failed": "Не удалось открыть микрофон или динамики",
   "coopkit.map.settings.advanced": "Дополнительно",
-  "coopkit.voice.settings.hud_layout": "Раскладка HUD"
+  "coopkit.voice.settings.hud_layout": "Раскладка HUD",
+  "coopkit.voice.audio.gate": "Шумовой порог: %s%%",
+  "coopkit.voice.audio.gate_off": "Шумовой порог: выкл.",
+  "coopkit.voice.audio.gate_hint": "Убирает тихий шум в паузах, а не поверх речи. Настрой по тесту микрофона."
 }
